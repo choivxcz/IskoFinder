@@ -1,18 +1,19 @@
 """Authentication (bcrypt + JWT via bearer header or httpOnly cookie), RBAC, rate limiting, audit logging."""
 import base64
 import hashlib
-import time
-from collections import defaultdict, deque
+import hmac
+import random
 from datetime import timedelta
 
 import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from .config import get_settings
 from .db import get_db
-from .models import AuditLog, Role, User, utcnow
+from .models import AuditLog, RateHit, Role, User, utcnow
 
 COOKIE = "if_session"
 ALG = "HS256"
@@ -37,7 +38,7 @@ def verify_password(pw: str, hashed: str) -> bool:
 def create_token(user: User) -> str:
     s = get_settings()
     now = utcnow()
-    return jwt.encode({"sub": str(user.id), "role": user.role.value, "iat": now,
+    return jwt.encode({"sub": str(user.id), "role": user.role.value, "ver": user.token_version or 0, "iat": now,
                        "exp": now + timedelta(minutes=s.access_token_minutes)}, s.secret_key, algorithm=ALG)
 
 
@@ -57,7 +58,7 @@ def optional_user(request: Request, db: Session = Depends(get_db)) -> User | Non
     except jwt.PyJWTError:
         return None
     user = db.get(User, int(data["sub"]))
-    if not user or not user.is_active or user.deleted_at:
+    if not user or not user.is_active or user.deleted_at or data.get("ver", 0) != (user.token_version or 0):
         return None
     return user
 
@@ -79,23 +80,35 @@ def require(*roles: Role):
 staff = require(Role.ADMIN, Role.VERIFIER)
 admin_only = require(Role.ADMIN)
 
-# shortcut: per-process sliding window; use Redis (e.g. slowapi + redis) when running several API replicas.
-_hits: dict[tuple[str, str], deque] = defaultdict(deque)
+def client_ip(request: Request) -> str:
+    """The visitor's address. Behind the web app's proxy (Vercel) the socket address is the proxy's, so the proxy
+    sends X-Client-IP plus a shared secret; the header is ignored without that secret, so it can't be spoofed."""
+    secret = get_settings().proxy_secret
+    if secret and hmac.compare_digest(request.headers.get("x-proxy-secret", ""), secret):
+        return request.headers.get("x-client-ip", "")[:64] or "?"
+    return request.client.host if request.client else "?"
+
+
+def hit(db: Session, bucket: str, key: str, limit: int, per_seconds: int) -> None:
+    """Sliding-window limit stored in the database, so it holds across serverless instances and restarts."""
+    now = utcnow()
+    n = db.scalar(select(func.count()).select_from(RateHit).where(
+        RateHit.bucket == bucket, RateHit.key == key, RateHit.at > now - timedelta(seconds=per_seconds)))
+    if n >= limit:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many requests, slow down a little")
+    db.add(RateHit(bucket=bucket, key=key[:320], at=now))
+    if random.random() < 0.01:  # occasional cleanup; no window is longer than a day
+        db.execute(delete(RateHit).where(RateHit.at < now - timedelta(days=1)))
+    db.commit()
 
 
 def rate_limit(bucket: str, limit: int, per_seconds: int):
-    def dep(request: Request):
-        key = (bucket, request.client.host if request.client else "?")
-        q, now = _hits[key], time.monotonic()
-        while q and now - q[0] > per_seconds:
-            q.popleft()
-        if len(q) >= limit:
-            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many requests, slow down a little")
-        q.append(now)
+    def dep(request: Request, db: Session = Depends(get_db)):
+        hit(db, bucket, client_ip(request), limit, per_seconds)
     return Depends(dep)
 
 
 def audit(db: Session, actor: User | None, action: str, entity_type: str | None = None, entity_id: int | None = None,
           details: dict | None = None, request: Request | None = None) -> None:
     db.add(AuditLog(actor_id=actor.id if actor else None, action=action, entity_type=entity_type, entity_id=entity_id,
-                    details=details or {}, ip=request.client.host if request and request.client else None))
+                    details=details or {}, ip=client_ip(request) if request else None))

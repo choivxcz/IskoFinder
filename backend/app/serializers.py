@@ -37,12 +37,17 @@ def card(s: Scholarship, m: StudentMatch | None = None, saved: bool = False) -> 
     }
 
 
+def _web(url: str | None) -> str | None:
+    """Drops javascript:, data: and other non-web schemes that scraped text or an edit could carry."""
+    return url if url and url.strip().lower().startswith(("http://", "https://")) else None
+
+
 def detail(s: Scholarship, m: StudentMatch | None = None, saved: bool = False, application: Application | None = None) -> dict:
     out = card(s, m, saved)
     out.update({
         "scope": s.scope, "duration": s.duration, "renewalConditions": s.renewal_conditions,
         "applicationMethod": s.application_method, "applicationInstructions": s.application_instructions,
-        "applicationUrl": s.application_url, "announcementUrl": s.announcement_url,
+        "applicationUrl": _web(s.application_url), "announcementUrl": _web(s.announcement_url),
         "announcementPublishedAt": _d(s.announcement_published_at), "lastVerifiedAt": _d(s.last_verified_at),
         "updatedAt": _d(s.updated_at), "hasApplicationFee": s.has_application_fee, "isRenewalOnly": s.is_renewal_only,
         "conflicts": s.conflicts,

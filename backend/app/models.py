@@ -168,6 +168,7 @@ class User(Timestamped, Base):
     role: Mapped[Role] = mapped_column(E(Role), default=Role.STUDENT)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # bump = sign out everywhere
 
     profile: Mapped[StudentProfile | None] = relationship(back_populates="user", cascade="all, delete-orphan", uselist=False)
     financial: Mapped[FinancialProfile | None] = relationship(cascade="all, delete-orphan", uselist=False)
@@ -487,6 +488,16 @@ class Notification(Base):
     dedupe_key: Mapped[str] = mapped_column(String(120))
     read_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, index=True)
+
+
+class RateHit(Base):
+    """One rate-limited request. Kept in the database so limits hold across serverless instances and restarts."""
+    __tablename__ = "rate_hits"
+    __table_args__ = (Index("ix_rate_hits_lookup", "bucket", "key", "at"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    bucket: Mapped[str] = mapped_column(String(40))
+    key: Mapped[str] = mapped_column(String(320))
+    at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
 
 class AuditLog(Base):

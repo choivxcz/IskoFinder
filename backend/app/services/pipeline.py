@@ -474,6 +474,16 @@ def town_state(db: Session, src: Source) -> str:
     return "cached" if src.last_success_at else ("failed" if src.last_scan_at else "searching")
 
 
+def run_now_if_serverless(db: Session, src: Source) -> None:
+    """Without a background scheduler (Vercel) a queued search would wait for the next cron tick: run it in this request."""
+    if get_settings().background_scheduler or not (src.enabled and (src.next_scan_at is None or src.next_scan_at <= utcnow())):
+        return
+    src.next_scan_at = utcnow() + timedelta(minutes=src.interval_minutes)  # claim it so a cron tick doesn't run it too
+    db.commit()
+    run_source(db, src.id, "MANUAL")
+    db.refresh(src)
+
+
 def request_town_search(db: Session, municipality: str, province: str) -> dict:
     """First request for a town queues one AI web search; later ones reuse what it saved until those deadlines pass."""
     src = town_source(db, municipality, province)
@@ -482,6 +492,7 @@ def request_town_search(db: Session, municipality: str, province: str) -> dict:
     if town_state(db, src) != "searching" and town_due(db, src):
         src.enabled, src.next_scan_at = True, utcnow()  # the scheduler picks it up within a minute
     db.commit()
+    run_now_if_serverless(db, src)
     return town_status(db, src)
 
 
@@ -530,6 +541,7 @@ def request_name_search(db: Session, query: str) -> dict:
     if town_state(db, src) != "searching" and town_due(db, src):
         src.enabled, src.next_scan_at = True, utcnow()
     db.commit()
+    run_now_if_serverless(db, src)
     return name_status(db, src)
 
 

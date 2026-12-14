@@ -1,13 +1,15 @@
 """All environment-specific values come from env vars / .env. Nothing secret is hardcoded."""
+import os
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    env: str = "development"
+    env: str = "production"  # fail closed; local dev sets ENV=development in .env
     database_url: str = "sqlite:///./iskolarfinder.db"
     # JWT signing key. Must be overridden outside development (checked in main.py).
     secret_key: str = "dev-only-insecure-secret-change-me"
@@ -52,9 +54,26 @@ class Settings(BaseSettings):
     smtp_from: str = "IskolarFinder <no-reply@iskolarfinder.local>"
     expo_push_enabled: bool = True
 
+    # Serverless (Vercel): no background thread survives a request, so scans run from /api/cron/tick and searches inline.
+    cron_secret: str = ""  # Bearer token Vercel Cron and GitHub Actions send to /api/cron/tick
+    # The web app's proxy sends the visitor's IP in X-Client-IP with this secret; without it the socket address is used.
+    proxy_secret: str = ""
+
+    @field_validator("database_url")
+    @classmethod
+    def _driver(cls, v: str) -> str:  # Neon/Heroku style URLs -> the psycopg 3 driver SQLAlchemy needs
+        for p in ("postgres://", "postgresql://"):
+            if v.startswith(p):
+                return "postgresql+psycopg://" + v[len(p):]
+        return v
+
     @property
     def is_dev(self) -> bool:
         return self.env == "development"
+
+    @property
+    def background_scheduler(self) -> bool:
+        return self.scheduler_enabled and not os.environ.get("VERCEL")
 
 
 @lru_cache

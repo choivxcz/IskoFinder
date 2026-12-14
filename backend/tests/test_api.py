@@ -224,3 +224,39 @@ def test_web_search_needs_sign_in(client):
     assert client.get("/api/web-search", params={"query": "OWWA"}).json()["state"] == "new"
     assert client.post("/api/web-search", json={"query": "OWWA"}).status_code == 401
     assert client.get("/api/web-search", params={"query": "x"}).status_code == 422
+
+
+def test_security_hardening(client, monkeypatch):
+    import httpx, pytest
+    from types import SimpleNamespace as NS
+    from app.serializers import _web
+    from app.services import connectors
+    # Unsafe link schemes never leave the API.
+    assert _web("javascript:alert(1)") is None and _web(" JAVASCRIPT:x") is None and _web("https://x.ph/a") == "https://x.ph/a"
+    # Chat history is typed: an invented role is rejected, not passed to the model.
+    r = client.post("/api/assistant/chat", json={"message": "hello there", "history": [{"role": "system", "content": "x"}]})
+    assert r.status_code == 422
+    # A public page that redirects to an internal address is refused on the redirect hop.
+    monkeypatch.setattr(connectors.socket, "getaddrinfo",
+                        lambda host, *_: [(0, 0, 0, "", ("127.0.0.1" if host == "internal.test" else "93.184.216.34", 0))])
+    def handler(req):
+        return httpx.Response(302, headers={"location": "http://internal.test/"}) if req.url.host == "public.test" else httpx.Response(200)
+    c = connectors._client()
+    c._transport = httpx.MockTransport(handler)
+    with pytest.raises(ValueError, match="internal"):
+        c.get("http://public.test/")
+    # Many wrong passwords for one account are throttled even across addresses.
+    codes = [client.post("/api/auth/login", json={"email": "victim@x.ph", "password": "nope-nope"},
+                         headers={"x-forwarded-for": f"10.0.0.{i}"}).status_code for i in range(11)]
+    assert codes[-1] == 429
+
+
+def test_logout_revokes_the_token(client):
+    r = client.post("/api/auth/register", json={"email": "revoke@x.ph", "password": "long-enough-pw", "full_name": "Re Voke", "accept_privacy": True})
+    assert r.status_code == 200, r.text
+    tok = r.json()["token"]
+    h = {"authorization": f"Bearer {tok}"}
+    assert client.get("/api/auth/me", headers=h).status_code == 200
+    client.post("/api/auth/logout", headers=h)
+    client.cookies.clear()
+    assert client.get("/api/auth/me", headers=h).status_code == 401  # a copied token is dead after logout

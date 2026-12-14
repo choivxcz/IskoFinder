@@ -1,0 +1,43 @@
+# Brings the Neon database up to date (alembic) and makes sure the admin account and sources exist.
+# Runs on every push to main that touches the backend, and by hand from the Actions tab.
+name: Migrate database
+on:
+  push:
+    branches: [main]
+    paths: ["backend/**"]
+  workflow_dispatch:
+
+concurrency: migrate
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      ENV: production
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SECRET_KEY: ${{ secrets.SECRET_KEY }}
+      FIELD_ENCRYPTION_KEY: ${{ secrets.FIELD_ENCRYPTION_KEY }}
+      ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+    steps:
+      - name: Skip until the database secret is set
+        id: ready
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "DATABASE_URL secret not set yet; skipping."; echo "go=false" >> "$GITHUB_OUTPUT"; else echo "go=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.ready.outputs.go == 'true'
+      - uses: actions/setup-python@v5
+        if: steps.ready.outputs.go == 'true'
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - if: steps.ready.outputs.go == 'true'
+        run: pip install -r requirements.txt
+      - if: steps.ready.outputs.go == 'true'
+        run: alembic upgrade head
+      - if: steps.ready.outputs.go == 'true'
+        run: python -m app.seed

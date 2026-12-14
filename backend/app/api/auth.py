@@ -6,7 +6,7 @@ from ..config import get_settings
 from ..db import get_db
 from ..models import Role, User, UserPreference
 from ..schemas import Login, Register
-from ..security import COOKIE, audit, create_token, current_user, hash_password, rate_limit, verify_password
+from ..security import COOKIE, audit, create_token, current_user, optional_user, hash_password, hit, rate_limit, verify_password
 from ..serializers import user_out
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -36,6 +36,7 @@ def register(body: Register, request: Request, response: Response, db: Session =
 
 @router.post("/login", dependencies=[rate_limit("login", 10, 60)])
 def login(body: Login, request: Request, response: Response, db: Session = Depends(get_db)):
+    hit(db, "login-account", body.email.lower(), 10, 15 * 60)
     user = db.scalar(select(User).where(func.lower(User.email) == body.email.lower()))
     ok = verify_password(body.password, user.password_hash if user else _DUMMY)
     if not user or not ok or not user.is_active or user.deleted_at:
@@ -46,7 +47,10 @@ def login(body: Login, request: Request, response: Response, db: Session = Depen
 
 
 @router.post("/logout")
-def logout(response: Response):
+def logout(response: Response, user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    if user:  # revoke every token issued so far (this device, the phone, a stolen copy)
+        user.token_version = (user.token_version or 0) + 1
+        db.commit()
     response.delete_cookie(COOKIE, path="/")
     return {"ok": True}
 

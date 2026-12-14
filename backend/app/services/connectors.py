@@ -45,12 +45,14 @@ def _assert_public(url: str) -> None:
         raise ValueError(f"Refusing non-http URL: {url}")
     for info in socket.getaddrinfo(p.hostname, None):
         ip = ipaddress.ip_address(info[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+        if not ip.is_global or ip.is_multicast:
             raise ValueError(f"Refusing internal address for {p.hostname}")
 
 
 def _client() -> httpx.Client:
-    return httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": get_settings().http_user_agent})
+    # The hook re-checks each hop, so a public page cannot redirect the scanner to an internal address.
+    return httpx.Client(timeout=20, follow_redirects=True, max_redirects=5, headers={"User-Agent": get_settings().http_user_agent},
+                        event_hooks={"request": [lambda req: _assert_public(str(req.url))]})
 
 
 @lru_cache(maxsize=256)

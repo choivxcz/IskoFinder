@@ -111,9 +111,14 @@ class DocumentIn(BaseModel):
     name: str = Field(min_length=2, max_length=300)
 
 
+class ChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=20000)  # long AI answers come back as history; trimmed to 2000 before use
+
+
 class ChatIn(BaseModel):
     message: str = Field(min_length=2, max_length=2000)
-    history: list[dict] = Field(default_factory=list, max_length=20)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=20)
 
 
 class SourceIn(BaseModel):

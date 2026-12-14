@@ -181,7 +181,7 @@ def activity(db: Session = Depends(get_db)):
     newest = db.scalars(select(Scholarship).where(*visible_filter()).options(selectinload(Scholarship.provider))
                         .order_by(Scholarship.created_at.desc()).limit(5)).all()
     return {
-        "scans": [{"source": name.replace("Town search: ", "Web search · "), "finishedAt": j.finished_at.isoformat() if j.finished_at else None,
+        "scans": [{"source": "Web search" if name.startswith(("Town search:", "Name search:")) else name, "finishedAt": j.finished_at.isoformat() if j.finished_at else None,
                    "read": j.items_fetched, "created": j.scholarships_created, "updated": j.scholarships_updated} for j, name in rows],
         "newest": [{"id": s.id, "title": s.title, "provider": s.provider.name if s.provider else None, "status": s.status.value,
                     "discoveredAt": s.created_at.isoformat()} for s in newest],
@@ -249,6 +249,5 @@ def knowledge_graph(user: User | None = Depends(optional_user), db: Session = De
 
 @router.post("/assistant/chat", dependencies=[rate_limit("chat", 20, 60)])
 def chat(body: ChatIn, user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
-    history = [{"role": h.get("role") if h.get("role") in ("user", "assistant") else "user", "content": str(h.get("content", ""))[:2000]}
-               for h in body.history]
+    history = [{"role": h.role, "content": h.content[:2000]} for h in body.history]
     return assistant.answer(db, user, body.message, history)

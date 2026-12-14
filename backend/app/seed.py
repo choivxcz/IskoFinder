@@ -27,6 +27,7 @@ REAL_SOURCES = [
     ("DOST Science Education Institute", SK.WEBPAGE, "https://www.sei.dost.gov.ph/", PT.GOVERNMENT, True),
     ("UniFAST", SK.WEBPAGE, "https://unifast.gov.ph/", PT.GOVERNMENT, True),
     ("OWWA Education Programs", SK.WEBPAGE, "https://owwa.gov.ph/", PT.GOVERNMENT, True),
+    ("SM Foundation news", SK.WEBPAGE, "https://www.sm-foundation.org/news/", PT.FOUNDATION, True),
     ("Web search: PH scholarships now open", SK.WEB_SEARCH, "Philippines scholarship now accepting applications 2027", PT.OTHER, False),
     ("Web search: LGU scholarships", SK.WEB_SEARCH, "LGU scholarship program Philippines application requirements deadline", PT.LGU, False),
     ("Facebook: DOST-SEI page (needs Graph API approval)", SK.FACEBOOK_PAGE, "DOSTSEI", PT.GOVERNMENT, False),

@@ -167,7 +167,8 @@ def test_town_searches_created_once_per_town(db):
     assert len(srcs) == 1 and srcs[0].name == "Town search: Santa Cruz, Laguna" and "Santa Cruz Laguna Philippines scholarship program" in srcs[0].url
 
 
-def test_town_search_reuses_saved_results_until_they_expire(db):
+def test_town_search_reuses_saved_results_until_they_expire(db, monkeypatch):
+    monkeypatch.setattr(pipeline, "run_now_if_serverless", lambda *_: None)  # the always-on scheduler setup
     first = pipeline.request_town_search(db, "pagsanjan", "Laguna")
     assert first["state"] == "searching" and first["town"] == "Pagsanjan"
     src = pipeline.town_source(db, "Pagsanjan", "Laguna", create=False)
@@ -234,9 +235,32 @@ def test_quota_stops_job_and_schedules_retry(db, monkeypatch):
 TOWN_MINUTES = 365 * 24 * 60
 
 
-def test_name_search_one_source_per_name_and_reused(db):
+def test_name_search_one_source_per_name_and_reused(db, monkeypatch):
+    monkeypatch.setattr(pipeline, "run_now_if_serverless", lambda *_: None)  # the always-on scheduler setup
     first = pipeline.request_name_search(db, "  DOST ")
     assert first["state"] == "searching" and first["query"] == "dost"
     assert pipeline.request_name_search(db, "dost")["query"] == "dost"
     names = [s for s in db.scalars(select(Source)) if (s.config or {}).get(pipeline.NAME_SEARCH)]
     assert len(names) == 1 and "dost scholarship" in names[0].url
+
+
+def test_serverless_search_runs_in_the_request(db, monkeypatch):
+    ran = []
+    monkeypatch.setattr(pipeline, "run_source", lambda _db, sid, trigger: ran.append((sid, trigger)))
+    out = pipeline.request_name_search(db, "Landbank")
+    src = pipeline.name_source(db, "Landbank", create=False)
+    assert ran == [(src.id, "MANUAL")] and src.next_scan_at > utcnow()  # claimed, so a cron tick won't repeat it
+    assert out["query"] == "landbank"
+
+
+def test_cron_tick_needs_secret_and_runs_due_sources(client, db, monkeypatch):
+    from app.services import scheduler
+    assert client.get("/api/cron/tick").status_code == 401  # no CRON_SECRET configured -> closed
+    monkeypatch.setattr(scheduler.get_settings(), "cron_secret", "s3cret-value-123")
+    assert client.post("/api/cron/tick", headers={"authorization": "Bearer wrong"}).status_code == 401
+    src = source(db, kind=SourceKind.RSS, url="https://example.org/feed", next_scan_at=utcnow() - timedelta(minutes=1))
+    db.commit()
+    ran = []
+    monkeypatch.setattr(scheduler, "_run", lambda sid, trigger="SCHEDULED": ran.append(sid))
+    r = client.post("/api/cron/tick", headers={"authorization": "Bearer s3cret-value-123"})
+    assert r.status_code == 200 and ran == [src.id] and r.json()["ran"] == [src.id]

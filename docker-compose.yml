@@ -23,7 +23,9 @@ services:
       ENV: ${ENV:-production}
     depends_on:
       db: { condition: service_healthy }
-    ports: ["8000:8000"]
+    # Not published: browsers and the mobile app reach it through the web app's /api proxy, so the API can trust
+    # X-Forwarded-For for per-IP rate limits. Point EXPO_PUBLIC_API_URL at the web origin.
+    expose: ["8000"]
 
   web:
     build:
