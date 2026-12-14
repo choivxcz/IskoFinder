@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
@@ -488,6 +489,48 @@ def town_status(db: Session, src: Source) -> dict:
     return {"state": town_state(db, src), "town": src.config[TOWN_SEARCH].split("|")[0], "province": src.config[TOWN_SEARCH].split("|")[1],
             "found": town_found(db, src), "lastSearchedAt": src.last_success_at.isoformat() if src.last_success_at else None,
             "error": src.last_error if not src.last_success_at else None}
+
+
+NAME_SEARCH = "name_search"
+
+
+def name_key(query: str) -> str:
+    """One saved search per name, however it is typed: "DOST ", "dost" and "Dost" share it."""
+    return " ".join(re.sub(r"[^\w .&'-]", " ", query).split()).lower()[:60]
+
+
+def name_source(db: Session, query: str, *, create: bool = True) -> Source | None:
+    """The WEB_SEARCH source for a scholarship, company, agency or organisation name a student searched for and we had
+    nothing on. Only the name is stored, never who asked. None when the cap is reached (protects the search quota)."""
+    key = name_key(query)
+    names = [s for s in db.scalars(select(Source).where(Source.kind == SourceKind.WEB_SEARCH, Source.deleted_at.is_(None)))
+             if (s.config or {}).get(NAME_SEARCH)]
+    src = next((s for s in names if s.config[NAME_SEARCH] == key), None)
+    if src or not create or len(names) >= get_settings().name_search_limit:
+        return src
+    src = Source(name=f"Name search: {key}", kind=SourceKind.WEB_SEARCH, category=ProviderType.OTHER,
+                 url=f"{key} scholarship program Philippines application requirements {date.today().year}",
+                 config={NAME_SEARCH: key, "max_results": 6}, interval_minutes=TOWN_INTERVAL)
+    db.add(src)
+    db.flush()
+    return src
+
+
+def name_status(db: Session, src: Source) -> dict:
+    return {"state": town_state(db, src), "query": src.config[NAME_SEARCH], "found": town_found(db, src),
+            "lastSearchedAt": src.last_success_at.isoformat() if src.last_success_at else None,
+            "error": src.last_error if not src.last_success_at else None}
+
+
+def request_name_search(db: Session, query: str) -> dict:
+    """Same reuse rules as a town search: one web search per name until what it saved expires."""
+    src = name_source(db, query)
+    if not src:
+        return {"state": "unavailable", "query": name_key(query), "found": 0}
+    if town_state(db, src) != "searching" and town_due(db, src):
+        src.enabled, src.next_scan_at = True, utcnow()
+    db.commit()
+    return name_status(db, src)
 
 
 def sync_town_searches(db: Session) -> int:

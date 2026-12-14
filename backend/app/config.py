@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     # Auto-create one daily web search per student town ("Pagsanjan Laguna scholarship ..."). Needs an AI key with search.
     town_search_enabled: bool = True
     town_search_limit: int = 20  # max towns with a saved search; keeps a free search quota from running out
+    name_search_limit: int = 40  # max scholarship/organisation names searched on the web when the index had nothing
     town_search_retry_days: int = 7  # a town whose saved results all expired is searched again after this many days
     facebook_graph_token: str = ""  # Page Public Content Access requires Meta app review
     facebook_graph_version: str = "v21.0"

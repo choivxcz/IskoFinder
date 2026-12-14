@@ -218,3 +218,9 @@ def test_town_search_needs_sign_in_and_valid_province(client):
 def test_activity_feed_is_public_and_real(client):
     r = client.get("/api/activity")
     assert r.status_code == 200 and set(r.json()) == {"scans", "newest"}
+
+
+def test_web_search_needs_sign_in(client):
+    assert client.get("/api/web-search", params={"query": "OWWA"}).json()["state"] == "new"
+    assert client.post("/api/web-search", json={"query": "OWWA"}).status_code == 401
+    assert client.get("/api/web-search", params={"query": "x"}).status_code == 422

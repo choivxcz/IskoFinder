@@ -124,7 +124,8 @@ function Discover() {
           <div className="relative">
             {loading && data && <div className="absolute -top-2 right-0 left-0 h-px overflow-hidden bg-line" aria-hidden><div className="h-full w-1/3 animate-[desk_1.1s_var(--ease-in-out-quart)_infinite] bg-brand-700" /></div>}
             {error ? <ErrorNote error={error} onRetry={reload} /> : !data ? <Results loading /> : data.items.length === 0 ? (
-              sp.get("municipality")
+              sp.get("q") ? <NameSearch key={sp.get("q")} q={sp.get("q")!} signedIn={!!user} onDone={reload} />
+              : sp.get("municipality")
                 ? <Empty icon={<MapPin className="size-5" />} title={`Nothing saved for ${sp.get("municipality")} yet`}>Run a live search above, or remove the town to see province and nationwide programs.</Empty>
                 : <Empty icon={<SearchX className="size-5" />} title="Nothing matches those filters">Try a broader search or remove a filter. New scholarships are added as they&rsquo;re found.</Empty>
             ) : <Results items={data.items} stale={loading} />}
@@ -249,6 +250,46 @@ function GeoBanner({ onDone, signedIn }: { onDone: () => void; signedIn: boolean
           : <>{st.town} hasn&rsquo;t been searched yet.</>}
       </p>
       {st.state === "new" && signedIn && <button onClick={run} disabled={busy} className="shrink-0 text-left font-semibold underline underline-offset-2">Run live search for {st.town}</button>}
+    </div>
+  );
+}
+
+type NameStatus = { state: "new" | "searching" | "cached" | "failed" | "unavailable"; query: string; found: number; lastSearchedAt: string | null; error?: string | null };
+
+/** Nothing in the index for a name (DOST, OWWA, a company…): search the web for it once, then show what was saved. */
+function NameSearch({ q, signedIn, onDone }: { q: string; signedIn: boolean; onDone: () => void }) {
+  const { data: st, reload: poll, setData } = useApi<NameStatus>(`/web-search?query=${encodeURIComponent(q)}`);
+  const started = useRef(false);
+  const searching = st?.state === "searching";
+  const was = useRef(false);
+  useEffect(() => {
+    if (signedIn && st?.state === "new" && !started.current) {
+      started.current = true;
+      api<NameStatus>("/web-search", { method: "POST", body: { query: q } }).then(setData, () => setData({ ...st, state: "failed" }));
+    }
+  }, [st, signedIn, q, setData]);
+  useEffect(() => {
+    if (was.current && !searching) onDone();
+    was.current = searching;
+    if (!searching) return;
+    const t = setInterval(poll, 10000);
+    return () => clearInterval(t);
+  }, [searching, poll, onDone]);
+
+  const msg = !st ? "Checking…"
+    : searching ? <>Nothing on file for &ldquo;{q}&rdquo; yet, so we&rsquo;re searching the web for it. Results appear here automatically, usually within a minute or two.</>
+    : st.state === "cached" ? (st.found ? <>The web search found {st.found} {st.found === 1 ? "program" : "programs"} for &ldquo;{q}&rdquo;, but none match your other filters.</> : <>We searched the web for &ldquo;{q}&rdquo; and found no open scholarship announcements.</>)
+    : st.state === "failed" ? <>The web search for &ldquo;{q}&rdquo; didn&rsquo;t finish. It can be retried tomorrow.</>
+    : st.state === "unavailable" ? <>New web searches are paused (search limit reached).</>
+    : signedIn ? "Starting a web search…" : null;
+  return (
+    <div className="rounded-xl border border-dashed border-line-2 p-8 text-center">
+      <span className="mx-auto grid size-11 place-items-center rounded-full bg-wash text-muted"><SearchX className="size-5" /></span>
+      <p className="mt-4 font-display text-[22px] leading-tight font-medium">No scholarships on file for &ldquo;{q}&rdquo;</p>
+      {msg && <p aria-live="polite" className="mx-auto mt-2 flex max-w-lg items-start justify-center gap-2 text-[14px] text-ink-2">
+        {searching && <span className="live-dot mt-1.5 size-2 shrink-0 rounded-full bg-brand-700" aria-hidden />}<span>{msg}</span></p>}
+      {!signedIn && <p className="mt-3 text-[14px] text-ink-2"><Link href={`/login?next=${encodeURIComponent(`/scholarships?q=${q}`)}`} className="font-semibold text-brand-700 hover:underline">Sign in</Link> and we&rsquo;ll search the web for it.</p>}
+      <p className="mt-4 text-[12.5px] text-muted">Results found on the web stay unverified until a verifier confirms them. Always check the providerWeb results are marked &ldquo;From a web search · check the post&rdquo; until a verifier confirms them.rsquo;s own page.</p>
     </div>
   );
 }

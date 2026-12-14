@@ -232,3 +232,11 @@ def test_quota_stops_job_and_schedules_retry(db, monkeypatch):
 
 
 TOWN_MINUTES = 365 * 24 * 60
+
+
+def test_name_search_one_source_per_name_and_reused(db):
+    first = pipeline.request_name_search(db, "  DOST ")
+    assert first["state"] == "searching" and first["query"] == "dost"
+    assert pipeline.request_name_search(db, "dost")["query"] == "dost"
+    names = [s for s in db.scalars(select(Source)) if (s.config or {}).get(pipeline.NAME_SEARCH)]
+    assert len(names) == 1 and "dost scholarship" in names[0].url

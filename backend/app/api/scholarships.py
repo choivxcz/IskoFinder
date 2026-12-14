@@ -19,7 +19,7 @@ from ..services import assistant, graph
 from ..services.assistant import STATUS_RANK, TIER
 from ..services.matching import course_matches
 from ..services.pipeline import (
-    TOWN_SEARCH, match_one, request_town_search, town_name, town_source, town_status, visible_filter,
+    TOWN_SEARCH, match_one, name_source, name_status, request_name_search, request_town_search, town_name, town_source, town_status, visible_filter,
 )
 from ..services.retrieval import bm25, doc_text
 
@@ -209,6 +209,23 @@ def town_search_status(municipality: str = Query(..., max_length=60), province: 
 def start_town_search(body: TownIn, _: User = Depends(current_user), db: Session = Depends(get_db)):
     """Signed-in users only: the first request for a town spends one AI web search; everyone after reuses its results."""
     return request_town_search(db, body.municipality, _province(body.province))
+
+
+class NameIn(BaseModel):
+    query: str = Field(min_length=2, max_length=60)
+
+
+@router.get("/web-search")
+def name_search_status(query: str = Query(..., min_length=2, max_length=60), db: Session = Depends(get_db)):
+    """Poll the web search for a name without starting one."""
+    src = name_source(db, query, create=False)
+    return name_status(db, src) if src else {"state": "new", "query": query.strip(), "found": 0}
+
+
+@router.post("/web-search", dependencies=[rate_limit("web-search", 10, 3600)])
+def start_name_search(body: NameIn, _: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Signed-in users only, and only after the index had no match: searches the web once for that name."""
+    return request_name_search(db, body.query)
 
 
 @router.get("/reference/geo")
