@@ -264,3 +264,14 @@ def test_cron_tick_needs_secret_and_runs_due_sources(client, db, monkeypatch):
     monkeypatch.setattr(scheduler, "_run", lambda sid, trigger="SCHEDULED": ran.append(sid))
     r = client.post("/api/cron/tick", headers={"authorization": "Bearer s3cret-value-123"})
     assert r.status_code == 200 and ran == [src.id] and r.json()["ran"] == [src.id]
+
+
+def test_common_searches_queued_once_and_listed(client, db):
+    assert pipeline.sync_common_searches(db) == len(pipeline.COMMON_SEARCHES)
+    names = [s for s in db.scalars(select(Source)) if (s.config or {}).get(pipeline.NAME_SEARCH)]
+    assert len(names) == len(pipeline.COMMON_SEARCHES) and all(s.enabled and s.next_scan_at is None for s in names)
+    for s in names:  # pretend each ran and found nothing still open; not due again until the retry window passes
+        s.last_scan_at = s.last_success_at = utcnow()
+    db.commit()
+    assert pipeline.sync_common_searches(db) == 0
+    assert client.get("/api/reference/popular").json()["items"][0] == "DOST SEI"

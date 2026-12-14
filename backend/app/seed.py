@@ -17,7 +17,7 @@ from .models import (
 )
 from .security import hash_password
 from .services.connectors import FetchedItem
-from .services.pipeline import ingest, rematch_user
+from .services.pipeline import ingest, rematch_user, sync_common_searches
 from .synthetic import announcements
 
 # Real, publicly accessible scholarship information pages. Disabled by default: an admin enables each after
@@ -68,6 +68,7 @@ def main() -> None:
                           interval_minutes=24 * 60, next_scan_at=utcnow()))
         db.commit()
         print(f"sources registered: {len(REAL_SOURCES)} (disabled until reviewed)")
+        print(f"common name searches queued: {sync_common_searches(db)}")
 
         if args.demo:
             upsert_user(db, "admin@demo.iskolarfinder.local", "demo-admin-pass", "Demo Admin", Role.ADMIN)

@@ -19,7 +19,7 @@ from ..services import assistant, graph
 from ..services.assistant import STATUS_RANK, TIER
 from ..services.matching import course_matches, facts_from_user, outside_area
 from ..services.pipeline import (
-    TOWN_SEARCH, match_one, name_source, name_status, request_name_search, request_town_search, town_name, town_source, town_status, visible_filter,
+    COMMON_SEARCHES, TOWN_SEARCH, match_one, name_source, name_status, request_name_search, request_town_search, town_name, town_source, town_status, visible_filter,
 )
 from ..services.retrieval import bm25, doc_text
 
@@ -229,6 +229,12 @@ def name_search_status(query: str = Query(..., min_length=2, max_length=60), db:
 def start_name_search(body: NameIn, _: User = Depends(current_user), db: Session = Depends(get_db)):
     """Signed-in users only, and only after the index had no match: searches the web once for that name."""
     return request_name_search(db, body.query)
+
+
+@router.get("/reference/popular")
+def popular():
+    """Names searched ahead of time; the Discover page shows them as quick searches."""
+    return {"items": COMMON_SEARCHES}
 
 
 @router.get("/reference/geo")

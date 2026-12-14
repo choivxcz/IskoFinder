@@ -29,6 +29,7 @@ function Discover() {
   const [panel, setPanel] = useState(false);
   const { data, error, loading, reload } = useApi<List>(`/scholarships?${sp.toString()}`);
   const { data: geo } = useApi<{ regions: Region[] }>("/reference/geo");
+  const { data: popular } = useApi<{ items: string[] }>("/reference/popular");
 
   function update(patch: Record<string, string | string[] | null>, keepPage = false) {
     const n = new URLSearchParams(sp.toString());
@@ -99,6 +100,12 @@ function Discover() {
 
       <CommandBar regions={geo?.regions ?? []} signedIn={!!user} update={update} />
       <GeoBanner onDone={reload} signedIn={!!user} />
+      {!sp.get("q") && !!popular?.items.length && (
+        <div className="scrollbar-none -mx-4 mt-3 flex items-center gap-1.5 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0">
+          <span className="mr-1 shrink-0 text-[13px] text-muted">Popular searches</span>
+          {popular.items.map((n) => <Chip key={n} on={false} onClick={() => update({ q: n })}>{n}</Chip>)}
+        </div>
+      )}
 
       <div className="scrollbar-none -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 lg:hidden">
         <button onClick={() => setPanel(true)} className="pressable inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line-2 bg-surface px-3.5 text-[13px] font-semibold"><SlidersHorizontal className="size-3.5" />Filters{active > 0 && ` (${active})`}</button>

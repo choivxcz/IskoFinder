@@ -545,6 +545,31 @@ def request_name_search(db: Session, query: str) -> dict:
     return name_status(db, src)
 
 
+# Programs Filipino students commonly look for. Searched ahead of time (same web search a student's miss starts),
+# so their results are ready before anyone asks; shown as "Popular searches" on Discover.
+COMMON_SEARCHES = [
+    "DOST SEI", "CHED", "UniFAST TES", "OWWA", "TESDA", "SM Foundation", "Landbank Gawad Patnubay",
+    "Gokongwei Brothers Foundation", "Megaworld Foundation", "Metrobank Foundation", "Aboitiz Foundation",
+    "Ayala Foundation", "Security Bank Foundation", "Cebuana Lhuillier", "GSIS",
+]
+
+
+def sync_common_searches(db: Session) -> int:
+    """Daily: queue each common name once, and again only when everything it found has expired (as for towns)."""
+    queued = 0
+    for name in COMMON_SEARCHES:
+        src = name_source(db, name)
+        if not src:
+            break  # name-search cap reached
+        if src.enabled and src.last_scan_at and town_state(db, src) != "searching" and town_due(db, src):
+            src.next_scan_at = utcnow()
+            queued += 1
+        elif not src.last_scan_at:
+            queued += 1  # new: next_scan_at is empty, so the next scheduler tick runs it
+    db.commit()
+    return queued
+
+
 def sync_town_searches(db: Session) -> int:
     """Daily: make sure every student's town has a search, and re-queue only towns whose saved results expired."""
     if not get_settings().town_search_enabled:
@@ -567,6 +592,7 @@ def sync_town_searches(db: Session) -> int:
 def daily_maintenance(db: Session, today: date | None = None) -> dict:
     """Recompute time-dependent statuses, notify status changes and upcoming deadlines."""
     sync_town_searches(db)
+    sync_common_searches(db)
     today = today or date.today()
     changed = 0
     for s in db.scalars(select(Scholarship).where(*visible_filter()).options(selectinload(Scholarship.periods))):
