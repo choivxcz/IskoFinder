@@ -25,6 +25,7 @@ jobs:
     steps:
       - name: Skip until the database secret is set
         id: ready
+        working-directory: .  # runs before checkout, when backend/ doesn't exist yet
         run: |
           if [ -z "$DATABASE_URL" ]; then echo "DATABASE_URL secret not set yet; skipping."; echo "go=false" >> "$GITHUB_OUTPUT"; else echo "go=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4

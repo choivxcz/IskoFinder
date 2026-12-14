@@ -9,3 +9,8 @@ node_modules/
 .expo/
 mobile/dist/
 .playwright-cli/
+.neon
+.env.local
+.env.local
+.env.*.local
+.neon
