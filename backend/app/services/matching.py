@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import date
+from types import SimpleNamespace
 
 from ..models import CriterionKind as K, EduLevel, MatchResult as R, Provenance, VerificationStatus
 from ..ph_geo import REGIONS, canonical_province, norm, region_of
@@ -19,7 +20,7 @@ LABELS = {"GEOGRAPHY": "Location", K.EDUCATION_LEVEL: "Educational level", K.COU
 EDU_LABEL = {"SENIOR_HIGH": "Senior high school", "COLLEGE": "College", "GRADUATE": "Graduate studies", "VOCATIONAL": "Tech-voc"}
 STEM = {"engineering", "science", "computer", "information technology", "mathematics", "math", "physics", "chemistry",
         "biology", "statistics", "agriculture", "fisheries", "forestry", "geology", "technology", "data", "stem"}
-GEO = {K.REGION, K.PROVINCE, K.MUNICIPALITY}
+GEO = {K.REGION, K.PROVINCE, K.MUNICIPALITY, K.BARANGAY}
 
 
 @dataclass
@@ -28,6 +29,7 @@ class StudentFacts:
     region: str | None = None
     province: str | None = None
     municipality: str | None = None
+    barangay: str | None = None
     education_level: str | None = None
     course: str | None = None
     year_level: int | None = None
@@ -85,7 +87,19 @@ def course_matches(student_course: str, wanted: str) -> bool:
 
 
 def _geo_check(rows, st: StudentFacts) -> tuple[str, str, str]:
-    """Evaluate at the most specific level the scholarship states (municipality > province > region)."""
+    """Evaluate at the most specific level the scholarship states (barangay > municipality > province > region)."""
+    brgys = [r for r in rows if r.kind == K.BARANGAY]
+    if brgys:
+        allowed = [r.value for r in brgys]
+        req = "Resident of Barangay " + ", ".join(allowed)
+        if not st.barangay:
+            return "MISSING", req, "Add your barangay to check this requirement."
+        ok = any(norm(a) == norm(st.barangay) for a in allowed)
+        towns = [r.value for r in rows if r.kind == K.MUNICIPALITY]
+        if ok and towns and st.municipality and not any(norm(a) in norm(st.municipality) for a in towns):
+            ok = False  # same barangay name in another town
+        return ("MATCH" if ok else "NO_MATCH", req,
+                f"You live in Barangay {st.barangay}." + ("" if ok else " This scholarship is limited to " + ", ".join(allowed) + "."))
     munis = [r for r in rows if r.kind == K.MUNICIPALITY]
     provs = [r for r in rows if r.kind == K.PROVINCE]
     regs = [r for r in rows if r.kind == K.REGION]
@@ -246,7 +260,7 @@ def facts_from_user(user) -> StudentFacts:
     p, f = user.profile, user.financial
     st = StudentFacts()
     if p:
-        st = StudentFacts(region=p.region or region_of(p.province), province=p.province, municipality=p.municipality,
+        st = StudentFacts(region=p.region or region_of(p.province), province=p.province, municipality=p.municipality, barangay=p.barangay,
                           education_level=p.education_level.value if p.education_level else None,
                           course=p.course or p.degree_program, year_level=p.year_level, gwa=p.gwa,
                           birth_date=p.birth_date, citizenship=p.citizenship)
@@ -259,9 +273,22 @@ def facts_from_user(user) -> StudentFacts:
     return st
 
 
-def outside_area(criteria, st: StudentFacts) -> bool:
+def area_rows(s) -> list:
+    """The places a scholarship is limited to. A town web-search find with no stated place but the town in its
+    title or provider (e.g. "Legazpi City Scholarship") counts as limited to that town."""
+    rows = [c for c in s.criteria if c.kind in GEO]
+    key = ((s.source.config or {}).get("town_search") if getattr(s, "source", None) else None) or ""
+    if rows or "|" not in key:
+        return rows
+    town, prov = key.split("|", 1)
+    if norm(town) not in norm(f"{s.title or ''} {s.provider.name if s.provider else ''}"):
+        return rows
+    return [SimpleNamespace(kind=K.MUNICIPALITY, value=town)] + ([SimpleNamespace(kind=K.PROVINCE, value=prov)] if prov else [])
+
+
+def outside_area(s, st: StudentFacts) -> bool:
     """True when a program is limited to a place the student does not live in."""
-    rows = [c for c in criteria if c.kind in GEO]
+    rows = area_rows(s)
     return bool(rows) and _geo_check(rows, st)[0] == "NO_MATCH"
 
 

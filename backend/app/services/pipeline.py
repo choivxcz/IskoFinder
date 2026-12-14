@@ -96,6 +96,8 @@ def build_children(ex: Extracted, pm: dict) -> tuple[list[EligibilityCriterion],
         c(K.PROVINCE, "provinces", f"Resident of {p}", value=p)
     for m in ex.municipalities:
         c(K.MUNICIPALITY, "municipalities", f"Resident of {m}", value=m.strip())
+    for b in ex.barangays:
+        c(K.BARANGAY, "barangays", f"Resident of Barangay {b}", value=b.strip())
     for lv in ex.education_levels:
         c(K.EDUCATION_LEVEL, "education_levels", f"{lv.replace('_', ' ').title()} student", value=lv)
     for co in ex.courses:

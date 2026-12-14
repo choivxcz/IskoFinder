@@ -79,9 +79,9 @@ def list_scholarships(
         return bool(reg) and any(c.kind == K.REGION and c.value == reg for c in geo) and scope != "nearby"
 
     items = [s for s in items if geo_ok(s)]
-    if p and not (region or province or municipality):  # no place picked: hide programs limited to other places
+    if p:  # a profile only ever sees programs open to where the student lives, whatever place is searched
         facts = facts_from_user(user)
-        items = [s for s in items if not outside_area(s.criteria, facts)]
+        items = [s for s in items if not outside_area(s, facts)]
     if municipality:  # what that town's web search saved, plus programs limited to the town or its province
         town, key = town_name(municipality).lower(), f"{town_name(municipality)}|{prov}"
         items = [s for s in items if (s.source and (s.source.config or {}).get(TOWN_SEARCH) == key)

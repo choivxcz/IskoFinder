@@ -186,7 +186,9 @@ def _ranked(db: Session, user: User, include_all: bool = False):
                       .where(StudentMatch.user_id == user.id, *visible_filter()).options(*[o for o in LOAD])).all()
     saved = set(db.scalars(select(SavedScholarship.scholarship_id).where(SavedScholarship.user_id == user.id)))
     far = date(2999, 1, 1)
-    rows = [(m, s) for m, s in rows if include_all or (m.result != MatchResult.NOT_QUALIFIED and s.status not in (S.CLOSED, S.SUSPENDED))]
+    facts = facts_from_user(user)
+    rows = [(m, s) for m, s in rows if not outside_area(s, facts)
+            and (include_all or (m.result != MatchResult.NOT_QUALIFIED and s.status not in (S.CLOSED, S.SUSPENDED)))]
     rows.sort(key=lambda r: (TIER[r[0].result], STATUS_RANK.get(r[1].status, 9),
                              (r[1].current_period.closes_on if r[1].current_period and r[1].current_period.closes_on else far),
                              -r[0].score))
@@ -227,7 +229,7 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
         "recommended": [card(s, m, s.id in saved) for m, s in rows[:8]],
         "openNow": [card(s, matches.get(s.id), s.id in saved) for s in open_[:6]],
         "deadlines": [card(s, matches.get(s.id), s.id in saved) for s in deadlines[:6]],
-        "recent": [card(s, matches.get(s.id), s.id in saved) for s in recent if not outside_area(s.criteria, facts)],
+        "recent": [card(s, matches.get(s.id), s.id in saved) for s in recent if not outside_area(s, facts)],
         "matchCounts": counts, "savedCount": len(saved),
         "applications": {st: sum(1 for a in apps if a.status.value == st) for st in {a.status.value for a in apps}},
     }

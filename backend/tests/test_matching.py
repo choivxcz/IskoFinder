@@ -98,4 +98,18 @@ def test_stated_town_rules_out_other_places_even_with_ai_province():
     cs = [crit(K.PROVINCE, "Laguna", prov=P.AI_INTERPRETED), crit(K.MUNICIPALITY, "Pagsanjan")]
     bicol = StudentFacts(region="V", province="Albay", municipality="Legazpi")
     assert evaluate(bicol, cs, scholarship_verified=False).result == R.NOT_QUALIFIED
-    assert outside_area(cs, bicol) and not outside_area([crit(K.REGION, "V")], bicol) and not outside_area([], bicol)
+    S = lambda criteria, **kw: NS(criteria=criteria, source=None, title="", provider=None, **kw)
+    assert outside_area(S(cs), bicol) and not outside_area(S([crit(K.REGION, "V")]), bicol) and not outside_area(S([]), bicol)
+
+
+def test_barangay_and_town_search_finds_limit_the_area():
+    from app.services.matching import outside_area
+    st = StudentFacts(region="V", province="Albay", municipality="Legazpi City", barangay="Bitano")
+    S = lambda criteria, title="", key=None: NS(
+        criteria=criteria, title=title, provider=None,
+        source=NS(config={"town_search": key}) if key else None)
+    assert not outside_area(S([crit(K.MUNICIPALITY, "Legazpi"), crit(K.BARANGAY, "Bitano")]), st)
+    assert outside_area(S([crit(K.MUNICIPALITY, "Legazpi"), crit(K.BARANGAY, "Rawis")]), st)
+    assert outside_area(S([crit(K.MUNICIPALITY, "Daraga"), crit(K.BARANGAY, "Bitano")]), st)  # same name, other town
+    assert outside_area(S([], "Iloilo City Scholarship Program", "Iloilo City|Iloilo"), st)
+    assert not outside_area(S([], "DOST SEI Scholarship 2027", "Iloilo City|Iloilo"), st)  # national find stays

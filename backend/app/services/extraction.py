@@ -47,6 +47,7 @@ class Extracted(BaseModel):
     regions: list[str] = Field(description="Eligible regions exactly as named in the text")
     provinces: list[str]
     municipalities: list[str]
+    barangays: list[str] = Field(default_factory=list, description="Eligible barangays when the program is limited to them")
     citizenship: str | None
     min_age: int | None
     max_age: int | None
@@ -79,7 +80,7 @@ class Extracted(BaseModel):
 
 EMPTY = dict(
     title=None, provider_name=None, provider_type=None, description=None, scope=None, education_levels=[], courses=[],
-    year_levels=[], regions=[], provinces=[], municipalities=[], citizenship=None, min_age=None, max_age=None,
+    year_levels=[], regions=[], provinces=[], municipalities=[], barangays=[], citizenship=None, min_age=None, max_age=None,
     max_gwa=None, min_percent_grade=None, max_monthly_income_php=None, special_categories=[], other_eligibility=[],
     slots=None, benefits=[], is_fully_funded=None, has_application_fee=None, opens_on=None, closes_on=None,
     other_deadlines_mentioned=[], academic_year=None, duration=None, renewal_conditions=None, is_renewal_only=False,
@@ -309,6 +310,9 @@ def extract_heuristic(*, title: str | None, text: str, url: str | None, publishe
             mu = re.findall(r"(?:municipality|town|city) of ([A-Z][a-zA-Z ñ]+?)(?:[,.;]| and\b|$)", s)
             if mu:
                 d["municipalities"] = sorted(set(d["municipalities"]) | {x.strip() for x in mu}); add("municipalities", s)
+            bg = re.findall(r"(?:barangay|brgy\.?) ([A-Z][a-zA-Z ñ]+?)(?:[,.;]| and\b|$)", s)
+            if bg:
+                d["barangays"] = sorted(set(d["barangays"]) | {x.strip() for x in bg}); add("barangays", s)
         # Special categories (only "must be"/"open to" style statements)
         if re.search(r"must be|open (only )?to|exclusively|for (?:students who are|qualified)", sl):
             for pat, cat in ((r"\bpwd|persons? with disabilit", "PWD"), (r"indigenous|\bips?\b|\bicc", "IP"),
