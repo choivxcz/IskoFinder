@@ -1,63 +1,79 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { Bookmark, Check, ClipboardList, Plus, Trash2 } from "lucide-react";
+import { Bookmark, Check, ChevronDown, ClipboardList, Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { CardSkeleton, ScholarshipCard, StatusBadge } from "@/components/scholarship";
-import { Button, Card, Empty, ErrorNote, Input, Select, Textarea, ButtonLink } from "@/components/ui";
+import { Button, Empty, ErrorNote, Input, Select, Textarea, ButtonLink } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { ApiError, api, useApi } from "@/lib/api";
-import { deadlineText } from "@/lib/format";
+import { daysUntil, deadlineText } from "@/lib/format";
 import type { Application, Card as CardT } from "@/lib/types";
 
 const APP_STATUS: Record<string, string> = {
   PLANNING: "Planning", PREPARING: "Preparing documents", SUBMITTED: "Submitted", UNDER_REVIEW: "Under review",
   ACCEPTED: "Accepted", REJECTED: "Not selected", WITHDRAWN: "Withdrawn",
 };
+const STAGE_TABS: [string, string, string[]][] = [
+  ["all", "All", []], ["preparing", "Preparing", ["PLANNING", "PREPARING"]], ["submitted", "Submitted", ["SUBMITTED", "UNDER_REVIEW"]],
+  ["awarded", "Awarded", ["ACCEPTED"]], ["archived", "Archived", ["REJECTED", "WITHDRAWN"]],
+];
 
 export default function MyPage() {
-  const [tab, setTab] = useState<"apps" | "saved">("apps");
+  const [tab, setTab] = useState("all");
   const apps = useApi<{ items: Application[] }>("/me/applications");
   const saved = useApi<{ items: CardT[] }>("/me/saved");
-  const tabs = [["apps", "Applications", apps.data?.items.length], ["saved", "Saved", saved.data?.items.length]] as const;
+  const items = apps.data?.items ?? [];
+  const count = (st: string[]) => (st.length ? items.filter((a) => st.includes(a.status)).length : items.length);
+  const shown = tab === "saved" ? [] : items.filter((a) => { const st = STAGE_TABS.find((t) => t[0] === tab)![2]; return !st.length || st.includes(a.status); });
+
   return (
     <>
-      <PageHeader title="My scholarships" sub="Track what you're applying to and what you still need to prepare." />
-      <div role="tablist" className="mb-8 inline-flex rounded-2xl border border-line bg-white p-1">
-        {tabs.map(([k, l, n]) => (
+      <PageHeader kicker="Tracker" title="My applications" sub="Every scholarship you're applying to, its checklist and your notes." />
+      <div role="tablist" className="scrollbar-none -mx-4 mb-6 flex gap-1 overflow-x-auto border-b border-line px-4 md:mx-0 md:px-0">
+        {[...STAGE_TABS.map(([k, l, st]) => [k, l, apps.data ? count(st) : undefined] as const), ["saved", "Saved", saved.data?.items.length] as const].map(([k, l, n]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={`pressable relative h-10 rounded-xl px-4 text-[15px] font-semibold transition-colors duration-200 ${tab === k ? "bg-brand-700 text-white" : "text-ink-2 hover:text-ink"}`}>
-            {l}{n != null && <span className={`tnum ml-2 text-sm ${tab === k ? "text-white/70" : "text-muted"}`}>{n}</span>}
+            className={`-mb-px flex h-11 shrink-0 items-center gap-1.5 border-b-2 px-3 text-[14px] font-semibold transition-colors ${tab === k ? "border-brand-700 text-ink" : "border-transparent text-muted hover:text-ink"} ${k === "saved" ? "md:ml-auto" : ""}`}>
+            {l}{n != null && <span className={`rounded-full px-1.5 font-mono text-[11px] ${tab === k ? "bg-brand-50 text-brand-700" : "bg-wash text-muted"}`}>{n}</span>}
           </button>
         ))}
       </div>
-      {tab === "apps" ? (
-        apps.error ? <ErrorNote error={apps.error} onRetry={apps.reload} /> : !apps.data ? <CardSkeleton /> : apps.data.items.length === 0 ? (
-          <Empty icon={<ClipboardList className="size-6" />} title="No applications yet" action={<ButtonLink href="/dashboard">See my matches</ButtonLink>}>
-            Press &ldquo;Track my application&rdquo; on any scholarship to get a document checklist and status tracker.
-          </Empty>
-        ) : <div className="grid gap-5">{apps.data.items.map((a) => (
-          <AppCard key={a.id} a={a} onChange={(n) => apps.setData({ items: apps.data!.items.map((x) => (x.id === n.id ? { ...x, ...n } : x)) })}
-            onDelete={() => apps.setData({ items: apps.data!.items.filter((x) => x.id !== a.id) })} />
-        ))}</div>
-      ) : (
+
+      {tab === "saved" ? (
         saved.error ? <ErrorNote error={saved.error} onRetry={saved.reload} /> : !saved.data ? <CardSkeleton /> : saved.data.items.length === 0 ? (
           <Empty icon={<Bookmark className="size-6" />} title="Nothing saved" action={<ButtonLink href="/scholarships">Discover scholarships</ButtonLink>}>Save scholarships to get deadline reminders and status changes.</Empty>
         ) : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{saved.data.items.map((s) => (
           <ScholarshipCard key={s.id} s={s} onSavedChange={(v) => !v && saved.setData({ items: saved.data!.items.filter((x) => x.id !== s.id) })} />
         ))}</div>
+      ) : apps.error ? <ErrorNote error={apps.error} onRetry={apps.reload} /> : !apps.data ? <CardSkeleton /> : shown.length === 0 ? (
+        items.length === 0
+          ? <Empty icon={<ClipboardList className="size-6" />} title="No applications yet" action={<ButtonLink href="/dashboard">See my matches</ButtonLink>}>
+              Press &ldquo;Track application&rdquo; on any scholarship to get a document checklist and status tracker.
+            </Empty>
+          : <Empty icon={<ClipboardList className="size-6" />} title="Nothing in this stage">Applications move here when you change their status.</Empty>
+      ) : (
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--shadow-card)]">
+          {shown.map((a, i) => (
+            <AppRow key={a.id} a={a} open={i === 0 && shown.length === 1}
+              onChange={(n) => apps.setData({ items: items.map((x) => (x.id === n.id ? { ...x, ...n } : x)) })}
+              onDelete={() => apps.setData({ items: items.filter((x) => x.id !== a.id) })} />
+          ))}
+        </ul>
       )}
     </>
   );
 }
 
-function AppCard({ a, onChange, onDelete }: { a: Application; onChange: (a: Application) => void; onDelete: () => void }) {
+function AppRow({ a, open: initial, onChange, onDelete }: { a: Application; open: boolean; onChange: (a: Application) => void; onDelete: () => void }) {
   const toast = useToast();
+  const [open, setOpen] = useState(initial);
   const [notes, setNotes] = useState(a.notes ?? "");
   const [doc, setDoc] = useState("");
   const ready = a.documents.filter((d) => d.isReady).length;
   const pct = a.documents.length ? (ready / a.documents.length) * 100 : 0;
   const s = a.scholarship;
+  const days = s ? daysUntil(s.closesOn) : null;
+  const soon = days != null && days >= 0 && days <= 7 && !["SUBMITTED", "UNDER_REVIEW", "ACCEPTED", "REJECTED", "WITHDRAWN"].includes(a.status);
 
   async function run(path: string, method: string, body?: unknown) {
     try { onChange(await api<Application>(`/me/applications/${a.id}${path}`, { method, body })); }
@@ -73,54 +89,69 @@ function AppCard({ a, onChange, onDelete }: { a: Application; onChange: (a: Appl
   }
 
   return (
-    <Card className="overflow-hidden">
-      <div className="flex flex-col gap-4 border-b border-line p-5 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <p className="text-sm text-muted">{s?.provider ?? "Provider not stated"}</p>
-          <Link href={`/scholarships/${a.scholarshipId}`} className="draw-underline text-lg font-bold">{s?.title ?? "Scholarship"}</Link>
-          {s && <p className="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-muted"><StatusBadge status={s.status} />{deadlineText(s.closesOn, s.status)}</p>}
+    <li>
+      <div className="flex items-center gap-3 p-4 md:gap-5 md:px-5">
+        <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? "Collapse" : "Expand"} className="pressable grid size-9 shrink-0 place-items-center rounded-sm text-muted hover:bg-wash hover:text-ink">
+          <ChevronDown className={`size-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[12.5px] text-muted">{s?.provider ?? "Provider not stated"}</p>
+          <Link href={`/scholarships/${a.scholarshipId}`} className="block truncate font-display text-[18px] leading-snug font-medium hover:text-brand-700">{s?.title ?? "Scholarship"}</Link>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 md:hidden">
+            {s && <StatusBadge status={s.status} />}
+            <span className="font-mono text-[12px] text-muted">{ready}/{a.documents.length} docs</span>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <Select aria-label="Application status" className="h-10 w-auto text-sm font-semibold" value={a.status} onChange={(e) => { onChange({ ...a, status: e.target.value }); run("", "PATCH", { status: e.target.value }); }}>
+        <div className="hidden w-36 shrink-0 md:block">
+          <div className="flex justify-between font-mono text-[11.5px] text-muted"><span>Documents</span><span>{ready}/{a.documents.length}</span></div>
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-wash" aria-hidden><div className="h-full rounded-full bg-brand-700 transition-[width] duration-500" style={{ width: `${pct}%` }} /></div>
+        </div>
+        <div className="hidden w-40 shrink-0 text-right lg:block">
+          {soon ? <span className="inline-flex rounded-full border border-warn-line bg-warn-bg px-2.5 py-0.5 font-mono text-[12px] text-warn">{days === 0 ? "Due today" : `${days} day${days === 1 ? "" : "s"} left`}</span>
+            : s && <span className="font-mono text-[12px] text-muted">{deadlineText(s.closesOn, s.status)}</span>}
+        </div>
+        <Select aria-label="Application status" className="hidden h-9 !w-44 shrink-0 text-[13px] font-semibold sm:block" value={a.status} onChange={(e) => { onChange({ ...a, status: e.target.value }); run("", "PATCH", { status: e.target.value }); }}>
+          {Object.entries(APP_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </Select>
+      </div>
+
+      {open && (
+        <div className="animate-rise grid gap-8 border-t border-line bg-wash/60 p-5 md:grid-cols-2 md:pl-[68px]">
+          {soon && <p className="col-span-full rounded-md border border-warn-line bg-warn-bg px-3 py-2 text-[13.5px] text-warn">Closes in <span className="font-mono font-medium">{days}</span> {days === 1 ? "day" : "days"} · {a.documents.length - ready} document{a.documents.length - ready === 1 ? "" : "s"} still to prepare.</p>}
+          <Select aria-label="Application status" className="h-10 text-[13.5px] font-semibold sm:hidden" value={a.status} onChange={(e) => { onChange({ ...a, status: e.target.value }); run("", "PATCH", { status: e.target.value }); }}>
             {Object.entries(APP_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           </Select>
-          <button onClick={remove} aria-label="Remove application" className="pressable grid size-10 place-items-center rounded-xl text-muted hover:bg-bad-bg hover:text-bad"><Trash2 className="size-4" /></button>
-        </div>
-      </div>
-      <div className="grid gap-6 p-5 md:grid-cols-[1fr_1fr]">
-        <div>
-          <div className="mb-3 flex items-center justify-between text-sm">
-            <span className="font-semibold">Documents</span>
-            <span className="tnum text-muted">{ready} of {a.documents.length} ready</span>
+          <div>
+            <p className="eyebrow mb-2 text-muted">Checklist</p>
+            {a.documents.length > 0 && <ul className="divide-y divide-line rounded-md border border-line bg-surface">
+              {a.documents.map((d) => (
+                <li key={d.id}>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2">
+                    <input type="checkbox" className="peer sr-only" checked={d.isReady} onChange={(e) => toggle(d.id, e.target.checked)} />
+                    <span className={`grid size-5 shrink-0 place-items-center rounded border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand-700 ${d.isReady ? "border-brand-700 bg-brand-700 text-canvas" : "border-line-2 bg-surface"}`}>
+                      {d.isReady && <Check className="animate-pop size-3.5" strokeWidth={3} />}
+                    </span>
+                    <span className={`text-[14.5px] ${d.isReady ? "text-muted line-through" : ""}`}>{d.name}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>}
+            <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (doc.trim().length > 1) { run("/documents", "POST", { name: doc.trim() }); setDoc(""); } }}>
+              <Input aria-label="Add a document" className="h-10 text-sm" value={doc} onChange={(e) => setDoc(e.target.value)} placeholder="Add your own item" />
+              <Button type="submit" variant="secondary" size="sm" className="h-10" aria-label="Add document"><Plus className="size-4" /></Button>
+            </form>
           </div>
-          <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden>
-            <div className="h-full rounded-full bg-teal-500 transition-[width] duration-500 ease-[var(--ease-out-quint)]" style={{ width: `${pct}%` }} />
+          <div>
+            <label htmlFor={`n${a.id}`} className="eyebrow mb-2 block text-muted">Notes</label>
+            <Textarea id={`n${a.id}`} rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Interview dates, who to contact, reference numbers…"
+              onBlur={() => notes !== (a.notes ?? "") && run("", "PATCH", { notes })} />
+            <div className="mt-2 flex items-center justify-between">
+              <p className="text-xs text-muted">Saved when you click away.</p>
+              <button onClick={remove} className="inline-flex items-center gap-1.5 rounded-sm px-2 py-1.5 text-[13px] font-semibold text-bad hover:bg-bad-bg"><Trash2 className="size-3.5" />Remove</button>
+            </div>
           </div>
-          <ul className="space-y-1">
-            {a.documents.map((d) => (
-              <li key={d.id}>
-                <label className="group flex cursor-pointer items-center gap-3 rounded-xl px-2 py-2 hover:bg-wash">
-                  <input type="checkbox" className="peer sr-only" checked={d.isReady} onChange={(e) => toggle(d.id, e.target.checked)} />
-                  <span className={`grid size-5 shrink-0 place-items-center rounded-md border-2 transition-colors peer-focus-visible:ring-4 peer-focus-visible:ring-brand-100 ${d.isReady ? "border-teal-600 bg-teal-600 text-white" : "border-line-2 bg-white"}`}>
-                    {d.isReady && <Check className="animate-pop size-3.5" strokeWidth={3.5} />}
-                  </span>
-                  <span className={`text-[15px] transition-colors ${d.isReady ? "text-muted line-through" : ""}`}>{d.name}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-          <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (doc.trim().length > 1) { run("/documents", "POST", { name: doc.trim() }); setDoc(""); } }}>
-            <Input aria-label="Add a document" className="h-10 text-sm" value={doc} onChange={(e) => setDoc(e.target.value)} placeholder="Add your own item" />
-            <Button type="submit" variant="secondary" size="sm" className="h-10" aria-label="Add document"><Plus className="size-4" /></Button>
-          </form>
         </div>
-        <div>
-          <label htmlFor={`n${a.id}`} className="mb-3 block text-sm font-semibold">Notes</label>
-          <Textarea id={`n${a.id}`} rows={6} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Interview dates, who to contact, reference numbers…"
-            onBlur={() => notes !== (a.notes ?? "") && run("", "PATCH", { notes })} />
-          <p className="mt-1.5 text-xs text-muted">Saved when you click away.</p>
-        </div>
-      </div>
-    </Card>
+      )}
+    </li>
   );
 }

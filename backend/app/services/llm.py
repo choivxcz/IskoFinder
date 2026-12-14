@@ -18,6 +18,10 @@ class LLMError(RuntimeError):
     pass
 
 
+class LLMQuotaError(LLMError):
+    """Rate limit or quota: retrying the next item now would fail too."""
+
+
 class AnthropicProvider:
     name = "anthropic"
 
@@ -46,7 +50,7 @@ class AnthropicProvider:
                 fallbacks="default",
             )
         except a.RateLimitError as e:
-            raise LLMError("AI provider rate limit reached; retry later") from e
+            raise LLMQuotaError("AI provider rate limit reached; retry later") from e
         except a.APIStatusError as e:
             raise LLMError(f"AI provider error {e.status_code}: {e.message}") from e
         except a.APIConnectionError as e:
@@ -139,9 +143,9 @@ class GeminiProvider:
             r = httpx.post(self.URL.format(model=self.model), json=body, timeout=180,
                            headers={"x-goog-api-key": self.api_key})  # header, so the key never lands in URL logs
         except httpx.HTTPError as e:
-            raise LLMError("Could not reach AI provider") from e
+            raise LLMError(f"Could not reach AI provider ({type(e).__name__})") from e
         if r.status_code == 429:
-            raise LLMError("AI provider quota or rate limit reached; retry later")
+            raise LLMQuotaError("AI provider quota or rate limit reached; retry later")
         if r.status_code >= 400:
             raise LLMError(f"AI provider error {r.status_code}: {r.text[:300]}")
         return r.json()

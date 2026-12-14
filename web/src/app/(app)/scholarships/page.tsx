@@ -1,10 +1,10 @@
 "use client";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Loader2, MapPin, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
-import { PageHeader } from "@/components/AppShell";
+import { ArrowRight, Bot, ChevronLeft, ChevronRight, MapPin, Search, SearchX, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { CardSkeleton, ScholarshipCard } from "@/components/scholarship";
-import { Button, Empty, ErrorNote, Input, Select } from "@/components/ui";
+import { Button, Empty, ErrorNote } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { BENEFIT, LEVEL, STATUS } from "@/lib/format";
@@ -12,11 +12,13 @@ import { gsap, lenis, useGSAP } from "@/lib/motion";
 import type { Card, Region, Status } from "@/lib/types";
 
 type List = { items: Card[]; total: number; page: number; pageSize: number };
-const STATUSES: Status[] = ["OPEN", "CLOSING_SOON", "UPCOMING", "ONGOING", "RENEWAL", "UNVERIFIED", "UNKNOWN", "CLOSED"];
+type TownStatus = { state: "new" | "searching" | "cached" | "failed" | "unavailable"; town: string; province: string; found: number; lastSearchedAt: string | null; error?: string | null };
+const STATUSES: Status[] = ["CLOSING_SOON", "OPEN", "ONGOING", "UPCOMING", "RENEWAL", "UNVERIFIED", "UNKNOWN", "CLOSED"];
 const SCOPES = [["", "Anywhere"], ["nearby", "My town"], ["province", "My province"], ["region", "My region"], ["national", "Nationwide only"]];
+const SORTS = [["relevance", "Best match"], ["deadline", "Deadline soonest"], ["newest", "Newest"], ["match", "My eligibility"], ["title", "A–Z"]];
 
 export default function DiscoverPage() {
-  return <Suspense fallback={<Grid loading />}><Discover /></Suspense>;
+  return <Suspense fallback={<div className="grid gap-4 md:grid-cols-2">{Array.from({ length: 4 }, (_, i) => <CardSkeleton key={i} />)}</div>}><Discover /></Suspense>;
 }
 
 function Discover() {
@@ -24,14 +26,9 @@ function Discover() {
   const router = useRouter();
   const path = usePathname();
   const { user } = useAuth();
-  const [q, setQ] = useState(sp.get("q") ?? "");
   const [panel, setPanel] = useState(false);
   const { data, error, loading, reload } = useApi<List>(`/scholarships?${sp.toString()}`);
   const { data: geo } = useApi<{ regions: Region[] }>("/reference/geo");
-
-  const spQ = sp.get("q") ?? "";
-  const [prevQ, setPrevQ] = useState(spQ);
-  if (spQ !== prevQ) { setPrevQ(spQ); setQ(spQ); }
 
   function update(patch: Record<string, string | string[] | null>, keepPage = false) {
     const n = new URLSearchParams(sp.toString());
@@ -48,108 +45,110 @@ function Discover() {
     update({ [k]: cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v] });
   };
   const active = [...sp.keys()].filter((k) => !["q", "sort", "page"].includes(k)).length;
-  const region = sp.get("region") ?? "";
-  const provinces = geo?.regions.find((r) => r.code === region)?.provinces ?? [];
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const page = Number(sp.get("page") ?? 1);
 
+  // Escape closes the filter sheet; "/" jumps to search when not typing.
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPanel(false);
+      const t = e.target as HTMLElement;
+      if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(t.tagName)) { e.preventDefault(); document.getElementById("cmd-q")?.focus(); }
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+
   const filters = (
-    <div className="space-y-7">
-      <FilterGroup title="Status">
-        <div className="flex flex-wrap gap-1.5">
-          {STATUSES.map((s) => <Chip key={s} on={sp.getAll("status").includes(s)} onClick={() => multi("status", s)}>{STATUS[s].label}</Chip>)}
-        </div>
-      </FilterGroup>
-      {user && <FilterGroup title="Near you">
-        <div className="flex flex-wrap gap-1.5">
-          {SCOPES.map(([v, l]) => <Chip key={v} on={(sp.get("scope") ?? "") === v} onClick={() => update({ scope: v || null })}>{l}</Chip>)}
-        </div>
-      </FilterGroup>}
-      <FilterGroup title="Location">
-        <div className="space-y-2">
-          <Select aria-label="Region" value={region} onChange={(e) => update({ region: e.target.value || null, province: null })}>
-            <option value="">All regions</option>
-            {geo?.regions.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
-          </Select>
-          <Select aria-label="Province" value={sp.get("province") ?? ""} disabled={!provinces.length} onChange={(e) => update({ province: e.target.value || null })}>
-            <option value="">All provinces</option>
-            {provinces.map((p) => <option key={p}>{p}</option>)}
-          </Select>
-        </div>
-      </FilterGroup>
-      <FilterGroup title="Level">
-        <div className="flex flex-wrap gap-1.5">
-          {Object.entries(LEVEL).map(([k, l]) => <Chip key={k} on={sp.get("level") === k} onClick={() => update({ level: sp.get("level") === k ? null : k })}>{l}</Chip>)}
-        </div>
-      </FilterGroup>
-      <FilterGroup title="Benefits">
-        <div className="flex flex-wrap gap-1.5">
-          {Object.entries(BENEFIT).filter(([k]) => k !== "OTHER").map(([k, l]) => <Chip key={k} on={sp.getAll("benefit").includes(k)} onClick={() => multi("benefit", k)}>{l}</Chip>)}
-        </div>
-      </FilterGroup>
-      <FilterGroup title="Other">
-        <div className="flex flex-wrap gap-1.5">
-          <Chip on={sp.get("fully_funded") === "true"} onClick={() => update({ fully_funded: sp.get("fully_funded") ? null : "true" })}>Fully funded</Chip>
-          <Chip on={sp.get("no_fee") === "true"} onClick={() => update({ no_fee: sp.get("no_fee") ? null : "true" })}>No application fee</Chip>
-          {user && <Chip on={sp.get("eligible_only") === "true"} onClick={() => update({ eligible_only: sp.get("eligible_only") ? null : "true" })}>I&rsquo;m eligible</Chip>}
-        </div>
-      </FilterGroup>
-      {active > 0 && <button onClick={() => update(Object.fromEntries([...sp.keys()].filter((k) => k !== "q" && k !== "sort").map((k) => [k, null])))} className="draw-underline text-sm font-semibold text-brand-700">Clear filters</button>}
+    <div className="space-y-6">
+      {user && <Facet title="Eligibility fit">
+        <Seg options={[["", "Show all"], ["true", "Qualified & likely"]]} value={sp.get("eligible_only") ?? ""} onChange={(v) => update({ eligible_only: v || null })} />
+      </Facet>}
+      <Facet title="Status & window">
+        {STATUSES.map((s) => <Check key={s} on={sp.getAll("status").includes(s)} onChange={() => multi("status", s)}>{STATUS[s].label}</Check>)}
+      </Facet>
+      {user && <Facet title="Near you">
+        <div className="flex flex-wrap gap-1.5">{SCOPES.map(([v, l]) => <Chip key={v} on={(sp.get("scope") ?? "") === v} onClick={() => update({ scope: v || null })}>{l}</Chip>)}</div>
+      </Facet>}
+      <Facet title="Education level">
+        <div className="flex flex-wrap gap-1.5">{Object.entries(LEVEL).map(([k, l]) => <Chip key={k} on={sp.get("level") === k} onClick={() => update({ level: sp.get("level") === k ? null : k })}>{l}</Chip>)}</div>
+      </Facet>
+      <Facet title="Funding coverage">
+        <Check on={sp.get("fully_funded") === "true"} onChange={() => update({ fully_funded: sp.get("fully_funded") ? null : "true" })}>Fully funded</Check>
+        <Check on={sp.get("no_fee") === "true"} onChange={() => update({ no_fee: sp.get("no_fee") ? null : "true" })}>No application fee</Check>
+        {Object.entries(BENEFIT).filter(([k]) => k !== "OTHER").map(([k, l]) => <Check key={k} on={sp.getAll("benefit").includes(k)} onChange={() => multi("benefit", k)}>{l}</Check>)}
+      </Facet>
+      {active > 0 && <button onClick={() => update(Object.fromEntries([...sp.keys()].filter((k) => k !== "q" && k !== "sort").map((k) => [k, null])))} className="text-[13.5px] font-semibold text-brand-700 hover:underline">Clear all filters</button>}
     </div>
   );
 
+  const quick: [string, boolean, () => void][] = [
+    ["Closing ≤ 7 days", sp.getAll("status").includes("CLOSING_SOON"), () => multi("status", "CLOSING_SOON")],
+    ["Open", sp.getAll("status").includes("OPEN"), () => multi("status", "OPEN")],
+    ...(user ? [["I qualify", sp.get("eligible_only") === "true", () => update({ eligible_only: sp.get("eligible_only") ? null : "true" })] as [string, boolean, () => void]] : []),
+    ["Monthly stipend", sp.getAll("benefit").includes("MONTHLY_ALLOWANCE"), () => multi("benefit", "MONTHLY_ALLOWANCE")],
+    ["Full tuition", sp.getAll("benefit").includes("TUITION"), () => multi("benefit", "TUITION")],
+  ];
+
   return (
     <>
-      <PageHeader title="Discover scholarships" sub="Every record shows where it came from and how sure we are about it." />
-      <form role="search" onSubmit={(e) => { e.preventDefault(); update({ q: q.trim() || null }); }} className="mb-6 flex gap-2">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-5 -translate-y-1/2 text-muted" aria-hidden />
-          <Input aria-label="Search scholarships" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Try “engineering Cebu” or “monthly allowance senior high”" className="h-12 pl-11" />
-        </div>
-        <Button type="submit" size="lg" className="h-12">Search</Button>
-      </form>
+      <div className="mb-5">
+        <p className="eyebrow text-muted">Scholarship discovery</p>
+        <h1 className="mt-2 text-[26px] leading-[1.15] md:text-[32px]">Find scholarships you can actually apply to</h1>
+      </div>
 
-      <TownSearch provinces={geo?.regions.flatMap((r) => r.provinces).sort() ?? []} signedIn={!!user}
-        onPick={(municipality, province) => update({ municipality, province, region: null, scope: null })} onDone={reload} />
+      <CommandBar regions={geo?.regions ?? []} signedIn={!!user} update={update} />
+      <GeoBanner onDone={reload} signedIn={!!user} />
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[260px_1fr]">
-        <aside className="hidden lg:block" aria-label="Filters"><div className="sticky top-24">{filters}</div></aside>
+      <div className="scrollbar-none -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 lg:hidden">
+        <button onClick={() => setPanel(true)} className="pressable inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line-2 bg-surface px-3.5 text-[13px] font-semibold"><SlidersHorizontal className="size-3.5" />Filters{active > 0 && ` (${active})`}</button>
+        {quick.map(([l, on, fn]) => <Chip key={l} on={on} onClick={fn}>{l}</Chip>)}
+      </div>
+
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[248px_1fr] xl:grid-cols-[248px_1fr_288px]">
+        <aside className="hidden lg:block" aria-label="Filters">
+          <div className="sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto pr-1 pb-6" data-lenis-prevent>{filters}</div>
+        </aside>
+
         <div className="min-w-0">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <p className="text-[15px] text-muted" aria-live="polite">{data ? <><span className="tnum font-semibold text-ink">{data.total}</span> {data.total === 1 ? "scholarship" : "scholarships"}</> : "Loading…"}</p>
-            <div className="flex items-center gap-2">
-              <Button variant="secondary" size="sm" className="lg:hidden" onClick={() => setPanel(true)}><SlidersHorizontal className="size-4" />Filters{active > 0 && ` · ${active}`}</Button>
-              <Select aria-label="Sort" className="h-9 w-auto text-sm" value={sp.get("sort") ?? "relevance"} onChange={(e) => update({ sort: e.target.value })}>
-                <option value="relevance">Best match</option>
-                <option value="deadline">Deadline soonest</option>
-                <option value="newest">Newest</option>
-                {user && <option value="match">My eligibility</option>}
-                <option value="title">A–Z</option>
-              </Select>
-            </div>
+          <div className="xl:hidden"><Lens items={data?.items} signedIn={!!user} compact /></div>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[14px] text-ink-2" aria-live="polite">{data ? <><span className="font-mono font-medium text-ink">{data.total}</span> {data.total === 1 ? "scholarship" : "scholarships"}{sp.get("q") && <> for &ldquo;{sp.get("q")}&rdquo;</>}</> : "Loading…"}</p>
+            <label className="flex items-center gap-2 text-[13px] text-muted">Sort
+              <select value={sp.get("sort") ?? "relevance"} onChange={(e) => update({ sort: e.target.value })}
+                className="h-9 rounded-sm border border-line bg-surface px-2.5 text-[13.5px] text-ink focus:border-brand-700 focus:outline-none">
+                {SORTS.filter(([v]) => v !== "match" || user).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
+            </label>
           </div>
-          {error ? <ErrorNote error={error} onRetry={reload} /> : !data ? <Grid loading /> : data.items.length === 0 ? (
-            sp.get("municipality")
-              ? <Empty icon={<MapPin className="size-6" />} title={`No scholarships saved for ${sp.get("municipality")} yet`}>Results from Facebook posts appear after our team checks them against the original post. Remove the town to see province and nationwide programs.</Empty>
-              : <Empty icon={<SearchX className="size-6" />} title="Nothing matches those filters">Try a broader search or remove a filter. New scholarships are added as we find them.</Empty>
-          ) : <Grid items={data.items} stale={loading} />}
+          <div className="relative">
+            {loading && data && <div className="absolute -top-2 right-0 left-0 h-px overflow-hidden bg-line" aria-hidden><div className="h-full w-1/3 animate-[desk_1.1s_var(--ease-in-out-quart)_infinite] bg-brand-700" /></div>}
+            {error ? <ErrorNote error={error} onRetry={reload} /> : !data ? <Results loading /> : data.items.length === 0 ? (
+              sp.get("municipality")
+                ? <Empty icon={<MapPin className="size-5" />} title={`Nothing saved for ${sp.get("municipality")} yet`}>Run a live search above, or remove the town to see province and nationwide programs.</Empty>
+                : <Empty icon={<SearchX className="size-5" />} title="Nothing matches those filters">Try a broader search or remove a filter. New scholarships are added as they&rsquo;re found.</Empty>
+            ) : <Results items={data.items} stale={loading} />}
+          </div>
           {data && pages > 1 && (
             <nav aria-label="Pages" className="mt-8 flex items-center justify-center gap-2">
               <Button variant="secondary" size="sm" disabled={page <= 1} onClick={() => { update({ page: String(page - 1) }, true); lenis?.scrollTo(0); }} aria-label="Previous page"><ChevronLeft className="size-4" /></Button>
-              <span className="tnum px-3 text-sm text-muted">Page {page} of {pages}</span>
+              <span className="px-3 font-mono text-[12.5px] text-muted">Page {page} of {pages}</span>
               <Button variant="secondary" size="sm" disabled={page >= pages} onClick={() => { update({ page: String(page + 1) }, true); lenis?.scrollTo(0); }} aria-label="Next page"><ChevronRight className="size-4" /></Button>
             </nav>
           )}
         </div>
+
+        <aside className="hidden xl:block" aria-label="Profile lens"><div className="sticky top-6"><Lens items={data?.items} signedIn={!!user} /></div></aside>
       </div>
 
       {panel && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal aria-label="Filters">
-          <div className="animate-[fade_.2s] absolute inset-0 bg-ink/40" onClick={() => setPanel(false)} />
-          <div className="animate-rise absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-3xl bg-canvas p-5 pb-[calc(env(safe-area-inset-bottom)+20px)]" data-lenis-prevent>
+          <div className="absolute inset-0 animate-[fade_.2s] bg-ink/40" onClick={() => setPanel(false)} />
+          <div className="animate-rise absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-2xl bg-canvas p-5 pb-[calc(env(safe-area-inset-bottom)+20px)]" data-lenis-prevent>
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line-2" aria-hidden />
             <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-lg font-bold">Filters</h2>
-              <button onClick={() => setPanel(false)} aria-label="Close filters" className="pressable grid size-10 place-items-center rounded-xl hover:bg-wash"><X className="size-5" /></button>
+              <h2 className="text-[22px] leading-none">Filters</h2>
+              <button onClick={() => setPanel(false)} aria-label="Close filters" className="pressable grid size-11 place-items-center rounded-sm hover:bg-wash"><X className="size-5" /></button>
             </div>
             {filters}
             <Button className="mt-8 w-full" size="lg" onClick={() => setPanel(false)}>Show {data?.total ?? ""} results</Button>
@@ -160,93 +159,181 @@ function Discover() {
   );
 }
 
-type TownStatus = { state: "new" | "searching" | "cached" | "failed" | "unavailable"; town: string; province: string; found: number; lastSearchedAt: string | null; error?: string | null };
-
-/** Town search: the first person to ask for a town spends one AI web search; everyone after sees the saved results. */
-function TownSearch({ provinces, signedIn, onPick, onDone }: { provinces: string[]; signedIn: boolean; onPick: (m: string, p: string) => void; onDone: () => void }) {
+/** Keyword search and the Philippine location selector in one bar. A town plus province runs (or reuses) a web search. */
+function CommandBar({ regions, signedIn, update }: { regions: Region[]; signedIn: boolean; update: (p: Record<string, string | string[] | null>) => void }) {
   const sp = useSearchParams();
   const router = useRouter();
+  const [q, setQ] = useState(sp.get("q") ?? "");
+  const [region, setRegion] = useState(sp.get("region") ?? "");
+  const [province, setProvince] = useState(sp.get("province") ?? "");
+  const [town, setTown] = useState(sp.get("municipality") ?? "");
+  const [err, setErr] = useState<string | null>(null);
+  const key = sp.toString();
+  const [prevKey, setPrevKey] = useState(key);
+  if (key !== prevKey) { setPrevKey(key); setQ(sp.get("q") ?? ""); setProvince(sp.get("province") ?? ""); setTown(sp.get("municipality") ?? ""); setRegion(sp.get("region") ?? ""); }
+  const provinces = region ? regions.find((r) => r.code === region)?.provinces ?? [] : regions.flatMap((r) => r.provinces).sort();
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    const t = town.trim();
+    if (t && !province) { setErr("Choose the province for this town."); return; }
+    if (t && !signedIn) { router.push("/login?next=/scholarships"); return; }
+    if (t) {
+      try { await api("/town-search", { method: "POST", body: { municipality: t, province } }); }
+      catch (x) { setErr(x instanceof Error ? x.message : "Town search failed"); }
+    }
+    update({ q: q.trim() || null, region: t ? null : region || null, province: province || null, municipality: t || null, scope: null });
+  }
+  const field = "h-full min-w-0 bg-transparent text-[14px] focus:outline-none";
+  return (
+    <form role="search" onSubmit={submit}>
+      <div className="flex flex-col overflow-hidden rounded-xl border border-line-2 bg-surface shadow-[var(--shadow-card)] focus-within:border-brand-700 focus-within:ring-4 focus-within:ring-brand-50 md:h-[52px] md:flex-row md:items-stretch">
+        <label className="flex h-[52px] flex-1 items-center gap-2.5 px-4 md:h-auto">
+          <Search className="size-[18px] shrink-0 text-muted" aria-hidden /><span className="sr-only">Keyword</span>
+          <input id="cmd-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Course, provider, or grant…" className={`${field} flex-1`} />
+          <kbd className="hidden rounded border border-line px-1.5 font-mono text-[11px] text-muted lg:block">/</kbd>
+        </label>
+        <div className="grid grid-cols-3 border-t border-line md:flex md:border-t-0 md:border-l">
+          <label className="flex h-12 items-center border-r border-line px-3 md:h-auto md:w-40"><span className="sr-only">Region</span>
+            <select value={region} onChange={(e) => { setRegion(e.target.value); setProvince(""); }} className={`${field} w-full`}>
+              <option value="">All regions</option>{regions.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
+            </select>
+          </label>
+          <label className="flex h-12 items-center border-r border-line px-3 md:h-auto md:w-40"><span className="sr-only">Province</span>
+            <select value={province} onChange={(e) => setProvince(e.target.value)} className={`${field} w-full`}>
+              <option value="">Any province</option>{provinces.map((p) => <option key={p}>{p}</option>)}
+            </select>
+          </label>
+          <label className="flex h-12 items-center gap-2 px-3 md:h-auto md:w-44"><MapPin className="size-4 shrink-0 text-muted" aria-hidden /><span className="sr-only">City or municipality</span>
+            <input value={town} onChange={(e) => setTown(e.target.value)} placeholder="City / town" maxLength={60} className={`${field} w-full`} />
+          </label>
+        </div>
+        <div className="border-t border-line p-1.5 md:border-t-0"><button className="pressable h-11 w-full rounded-sm bg-brand-700 px-5 text-[14px] font-semibold text-canvas hover:bg-brand-900 md:h-full">Search</button></div>
+      </div>
+      {err && <p role="alert" className="mt-2 text-[13px] text-bad">{err}</p>}
+    </form>
+  );
+}
+
+/** Status of the web search for the chosen town: saved, running (polled), failed, or not yet run. */
+function GeoBanner({ onDone, signedIn }: { onDone: () => void; signedIn: boolean }) {
+  const sp = useSearchParams();
   const mun = sp.get("municipality") ?? "";
   const prov = sp.get("province") ?? "";
-  const [town, setTown] = useState(mun);
-  const [province, setProvince] = useState(prov);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
   const { data: st, reload: poll } = useApi<TownStatus>(mun && prov ? `/town-search?municipality=${encodeURIComponent(mun)}&province=${encodeURIComponent(prov)}` : null);
+  const [busy, setBusy] = useState(false);
   const searching = st?.state === "searching";
-  const wasSearching = useRef(false);
+  const was = useRef(false);
   useEffect(() => {
-    if (wasSearching.current && !searching) onDone(); // search finished: show what it saved
-    wasSearching.current = searching;
+    if (was.current && !searching) onDone();
+    was.current = searching;
     if (!searching) return;
     const t = setInterval(poll, 15000);
     return () => clearInterval(t);
   }, [searching, poll, onDone]);
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!signedIn) { router.push("/login?next=/scholarships"); return; }
-    setBusy(true); setErr(null);
-    try {
-      const r = await api<TownStatus>("/town-search", { method: "POST", body: { municipality: town.trim(), province } });
-      if (r.state === "unavailable") setErr("We can't search new towns right now (search limit reached). Showing saved results only.");
-      onPick(town.trim(), province);
-      poll();
-    } catch (x) { setErr(x instanceof Error ? x.message : "Search failed"); } finally { setBusy(false); }
+  if (!mun || !prov || !st) return null;
+  async function run() {
+    setBusy(true);
+    try { await api("/town-search", { method: "POST", body: { municipality: mun, province: prov } }); poll(); } finally { setBusy(false); }
   }
-
-  const when = st?.lastSearchedAt ? new Date(st.lastSearchedAt).toLocaleDateString("en-PH", { month: "short", day: "numeric" }) : null;
+  const when = st.lastSearchedAt ? new Date(st.lastSearchedAt).toLocaleDateString("en-PH", { month: "short", day: "numeric" }) : null;
   return (
-    <section aria-label="Scholarships in your town" className="mb-8 rounded-2xl border border-line bg-white p-4 sm:p-5">
-      <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <label className="flex-1 text-sm font-semibold text-ink-2">Town or city
-          <Input value={town} onChange={(e) => setTown(e.target.value)} placeholder="e.g. Pagsanjan" required minLength={2} maxLength={60} className="mt-1.5" />
-        </label>
-        <label className="text-sm font-semibold text-ink-2 sm:w-56">Province
-          <Select value={province} onChange={(e) => setProvince(e.target.value)} required className="mt-1.5">
-            <option value="">Choose…</option>
-            {provinces.map((p) => <option key={p}>{p}</option>)}
-          </Select>
-        </label>
-        <Button type="submit" disabled={busy || searching} className="sm:h-11"><MapPin className="size-4" />{signedIn ? "Find town scholarships" : "Sign in to search a town"}</Button>
-      </form>
-      {err && <p role="alert" className="mt-2 text-sm text-red-700">{err}</p>}
-      {mun && st && st.town.toLowerCase() === mun.trim().toLowerCase() && (
-        <p aria-live="polite" className="mt-3 flex items-center gap-2 text-sm text-muted">
-          {searching ? <><Loader2 className="size-4 animate-spin text-brand-700" aria-hidden />Searching the web for scholarships in {st.town}. This takes a few minutes; results appear here automatically.</>
-            : st.state === "cached" ? <>Showing what we saved from the web for {st.town}{when ? ` (searched ${when})` : ""}. We search again once these deadlines pass.</>
-            : st.state === "failed" ? <>The web search for {st.town} didn&rsquo;t finish. We&rsquo;ll retry within a day.</>
-            : null}
-        </p>
-      )}
-    </section>
+    <div aria-live="polite" className="mt-3 flex flex-col gap-2 rounded-xl border border-info-line bg-info-bg px-4 py-3 text-[13.5px] text-info sm:flex-row sm:items-center sm:justify-between">
+      <p className="flex items-center gap-2.5">
+        <span className={`size-2 shrink-0 rounded-full bg-brand-700 ${searching ? "live-dot" : ""}`} aria-hidden />
+        {searching ? <>Searching the web for scholarships in {st.town}… results appear here automatically.</>
+          : st.state === "cached" ? <><strong className="font-semibold">{st.town}</strong>&nbsp;scanned {when ?? "recently"} · {st.found} local {st.found === 1 ? "program" : "programs"} saved</>
+          : st.state === "failed" ? <>The web search for {st.town} didn&rsquo;t finish. It retries within a day.</>
+          : st.state === "unavailable" ? <>New town searches are paused (search limit reached). Showing saved results.</>
+          : <>{st.town} hasn&rsquo;t been searched yet.</>}
+      </p>
+      {st.state === "new" && signedIn && <button onClick={run} disabled={busy} className="shrink-0 text-left font-semibold underline underline-offset-2">Run live search for {st.town}</button>}
+    </div>
   );
 }
 
-function Grid({ items, loading, stale }: { items?: Card[]; loading?: boolean; stale?: boolean }) {
+/** Profile lens: insights computed from the results on screen, never invented. Hidden when there is nothing to say. */
+function Lens({ items, signedIn, compact }: { items?: Card[]; signedIn: boolean; compact?: boolean }) {
+  if (!items) return null;
+  if (!signedIn) {
+    if (compact) return null;
+    return (
+      <div className="rounded-xl border border-line bg-wash p-5">
+        <p className="eyebrow text-muted">Profile lens</p>
+        <p className="mt-2 font-display text-[18px] leading-snug font-medium">See which rules you meet</p>
+        <p className="mt-1.5 text-[13.5px] text-ink-2">Create a free profile and every result shows a rule-by-rule readiness bar.</p>
+        <Link href="/register" className="mt-3 inline-flex items-center gap-1 text-[13.5px] font-semibold text-brand-700 hover:underline">Create profile <ArrowRight className="size-3.5" /></Link>
+      </div>
+    );
+  }
+  const need = items.filter((s) => s.match?.result === "NEEDS_MORE_INFORMATION");
+  const counts = new Map<string, number>();
+  for (const s of items) for (const k of s.match?.missing ?? []) counts.set(k, (counts.get(k) ?? 0) + 1);
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
+  const fit = items.filter((s) => s.match && ["QUALIFIED", "LIKELY_QUALIFIED"].includes(s.match.result)).length;
+  if (!top && !fit) return null;
+  const ask = `Which of these scholarships fit me best, and what should I prepare?`;
+  return (
+    <div className={`rounded-xl border border-line bg-wash p-5 ${compact ? "mb-5" : ""}`}>
+      <p className="eyebrow flex items-center gap-1.5 text-muted"><Sparkles className="size-3.5" />Profile lens</p>
+      <p className="mt-2 text-[14px] text-ink"><span className="font-mono font-medium">{fit}</span> of {items.length} results on this page fit your profile.</p>
+      {top && (
+        <div className="mt-3 border-t border-line pt-3">
+          <p className="text-[13.5px] text-ink-2">Adding your <strong className="font-semibold text-ink">{top[0].toLowerCase()}</strong> would let us check {top[1]} {top[1] === 1 ? "scholarship" : "scholarships"}{need.length ? ` (${need.length} marked “Needs info”)` : ""}.</p>
+          <Link href="/settings" className="mt-2 inline-flex items-center gap-1 text-[13.5px] font-semibold text-brand-700 hover:underline">Update profile <ArrowRight className="size-3.5" /></Link>
+        </div>
+      )}
+      <div className="mt-3 border-t border-line pt-3">
+        <Link href={`/assistant?q=${encodeURIComponent(ask)}`} className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-brand-700 hover:underline"><Bot className="size-4" />Ask the assistant about these</Link>
+      </div>
+    </div>
+  );
+}
+
+function Results({ items, loading, stale }: { items?: Card[]; loading?: boolean; stale?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const ids = items?.map((s) => s.id).join(",");
   useGSAP(() => {
     if (!items?.length) return;
     gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
-      gsap.from(ref.current!.children, { opacity: 0, y: 10, duration: 0.45, ease: "power3.out", stagger: 0.035 });
+      gsap.from([...ref.current!.children].slice(0, 6), { opacity: 0, y: 10, duration: 0.32, ease: "power3.out", stagger: 0.04 });
     });
   }, { scope: ref, dependencies: [ids] });
   return (
-    <div ref={ref} className={`grid gap-4 md:grid-cols-2 2xl:grid-cols-3 transition-opacity duration-200 ${stale ? "opacity-60" : ""}`}>
-      {loading ? Array.from({ length: 6 }, (_, i) => <CardSkeleton key={i} />) : items!.map((s) => <ScholarshipCard key={s.id} s={s} />)}
+    <div ref={ref} className={`grid gap-4 transition-opacity duration-150 md:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2 ${stale ? "opacity-60" : ""}`}>
+      {loading ? Array.from({ length: 4 }, (_, i) => <CardSkeleton key={i} />) : items!.map((s) => <ScholarshipCard key={s.id} s={s} />)}
     </div>
   );
 }
 
-function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {
-  return <fieldset><legend className="mb-2.5 text-[13px] font-bold tracking-wide text-muted uppercase">{title}</legend>{children}</fieldset>;
+function Facet({ title, children }: { title: string; children: React.ReactNode }) {
+  return <fieldset className="border-b border-line pb-5"><legend className="eyebrow mb-3 text-muted">{title}</legend><div className="space-y-1">{children}</div></fieldset>;
+}
+
+function Check({ on, onChange, children }: { on: boolean; onChange: () => void; children: React.ReactNode }) {
+  return (
+    <label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-sm px-1 text-[13.5px] text-ink-2 hover:text-ink">
+      <input type="checkbox" checked={on} onChange={onChange} className="size-4 rounded accent-brand-700" />{children}
+    </label>
+  );
+}
+
+function Seg({ options, value, onChange }: { options: string[][]; value: string; onChange: (v: string) => void }) {
+  return (
+    <div role="radiogroup" className="grid grid-cols-2 rounded-sm border border-line bg-surface p-0.5">
+      {options.map(([v, l]) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
+          className={`h-9 rounded-[6px] text-[12.5px] font-semibold transition-colors ${value === v ? "bg-brand-700 text-canvas" : "text-ink-2 hover:text-ink"}`}>{l}</button>
+      ))}
+    </div>
+  );
 }
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className={`pressable h-9 rounded-full border px-3.5 text-sm font-semibold transition-colors ${on ? "border-brand-700 bg-brand-700 text-white" : "border-line-2 bg-white text-ink-2 hover:border-ink-2/30 hover:text-ink"}`}>
+      className={`pressable h-9 shrink-0 rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors ${on ? "border-brand-700 bg-brand-700 text-canvas" : "border-line-2 bg-surface text-ink-2 hover:text-ink"}`}>
       {children}
     </button>
   );

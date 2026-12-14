@@ -82,19 +82,19 @@ export default function Onboarding() {
 
         <div ref={panel} key={step}>
           {step === 0 && <>
-            <h1 className="text-[30px] font-bold md:text-[38px]">{STEPS[0]}</h1>
+            <h1 className="text-[30px] leading-[1.1] md:text-[40px]">{STEPS[0]}</h1>
             <p className="mt-2 mb-8 text-muted">Many scholarships are limited to a province, city or region. This is how we check those rules for you.</p>
             <LocationFields f={f} set={set} err={err?.fields} />
           </>}
           {step === 1 && <>
-            <h1 className="text-[30px] font-bold md:text-[38px]">{STEPS[1]}</h1>
+            <h1 className="text-[30px] leading-[1.1] md:text-[40px]">{STEPS[1]}</h1>
             <p className="mt-2 mb-8 text-muted">Course, year level and grades decide most academic scholarships.</p>
             <SchoolFields f={f} set={set} err={err?.fields} />
           </>}
           {step === 2 && <>
-            <h1 className="text-[30px] font-bold md:text-[38px]">{STEPS[2]} <span className="text-muted">(optional)</span></h1>
+            <h1 className="text-[30px] leading-[1.1] md:text-[40px]">{STEPS[2]} <span className="text-muted">(optional)</span></h1>
             <p className="mt-2 mb-6 text-muted">Needs-based programs set an income limit. Without this, we&rsquo;ll mark them as &ldquo;needs more info&rdquo; instead of guessing.</p>
-            <label className="mb-6 flex cursor-pointer gap-3 rounded-2xl border border-line bg-white p-4">
+            <label className="mb-6 flex cursor-pointer gap-3 rounded-2xl border border-line bg-surface p-4">
               <input type="checkbox" className="mt-1 size-4 accent-teal-600" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span className="text-[15px]">
                 <span className="flex items-center gap-1.5 font-semibold"><Lock className="size-4 text-teal-600" />I agree to let IskolarFinder use this to match me</span>
@@ -129,8 +129,8 @@ function Reveal({ dash }: { dash: Dash }) {
   const top = dash.recommended.slice(0, 3);
   return (
     <div>
-      <p className="text-sm font-semibold tracking-wide text-teal-700 uppercase">Profile saved</p>
-      <h1 className="mt-3 flex flex-wrap items-baseline gap-x-3 text-[34px] leading-tight font-bold md:text-[46px]">
+      <p className="text-sm font-semibold tracking-wide text-ok uppercase">Profile saved</p>
+      <h1 className="mt-3 flex flex-wrap items-baseline gap-x-3 text-[30px] leading-[1.1] md:text-[40px]">
         <Counter value={qualified} fontSize="1em" fontWeight={700} textColor="var(--color-brand-700)" padding={0} gap={0} />
         <span>{qualified === 1 ? "scholarship fits" : "scholarships fit"} your profile</span>
       </h1>

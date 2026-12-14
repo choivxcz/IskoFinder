@@ -34,7 +34,7 @@ export default function GraphPage() {
   const { data, error, reload } = useApi<G>("/graph");
   return (
     <>
-      <PageHeader title="Scholarship knowledge graph"
+      <PageHeader kicker="Connections" title="Scholarship knowledge graph"
         sub="How scholarships connect to places, courses and providers. It finds programs a keyword search misses, like a region-wide grant that never names your province." />
       {error ? <ErrorNote error={error} onRetry={reload} /> : !data ? <Skeleton className="h-[560px]" /> : <Graph g={data} signedIn={!!user} />}
     </>
@@ -134,7 +134,7 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
   const counts = Object.fromEntries(Object.keys(TYPES).map((t) => [t, nodes.filter((n) => n.type === t).length]));
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
-      <div className="relative overflow-hidden rounded-3xl border border-line bg-white">
+      <div className="relative overflow-hidden rounded-3xl border border-line bg-surface">
         <div className="absolute top-3 left-3 z-10 flex flex-wrap gap-1.5">
           {Object.entries(TYPES).filter(([t]) => counts[t]).map(([t, v]) => (
             <button key={t} aria-pressed={!hidden.has(t)} onClick={() => setHidden((h) => { const n = new Set(h); if (!n.delete(t)) n.add(t); return n; })}
@@ -143,7 +143,7 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
             </button>
           ))}
         </div>
-        <button onClick={() => setView({ x: 0, y: 0, k: 1 })} aria-label="Reset view" className="pressable absolute right-3 bottom-3 z-10 grid size-9 place-items-center rounded-xl border border-line bg-white text-ink-2 hover:text-ink"><Maximize2 className="size-4" /></button>
+        <button onClick={() => setView({ x: 0, y: 0, k: 1 })} aria-label="Reset view" className="pressable absolute right-3 bottom-3 z-10 grid size-9 place-items-center rounded-xl border border-line bg-surface text-ink-2 hover:text-ink"><Maximize2 className="size-4" /></button>
         <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="block h-[min(70dvh,680px)] w-full cursor-grab touch-none select-none active:cursor-grabbing" data-lenis-prevent
           role="img" aria-label={`Graph of ${nodes.length} connected items`} onWheel={onWheel} onPointerDown={(e) => down(e)} onPointerMove={move} onPointerUp={up} onPointerLeave={up}
           onClick={() => { setPicked(null); setInsight(null); }}>
@@ -177,30 +177,30 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
 
       <aside className="space-y-4">
         {picked ? (
-          <div className="animate-rise rounded-2xl border border-line bg-white p-5">
+          <div className="animate-rise rounded-2xl border border-line bg-surface p-5">
             <div className="flex items-start justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted"><span className="size-2.5 rounded-full" style={{ background: TYPES[picked.type]?.color }} />{TYPES[picked.type]?.label}</span>
               <button onClick={() => setPicked(null)} aria-label="Close" className="pressable -m-1 grid size-8 place-items-center rounded-lg hover:bg-wash"><X className="size-4" /></button>
             </div>
-            <p className="mt-1.5 text-lg font-bold">{picked.label}</p>
+            <p className="mt-1.5 text-lg font-semibold">{picked.label}</p>
             {picked.status && <div className="mt-2"><StatusBadge status={picked.status} /></div>}
             <p className="mt-2 text-sm text-muted"><span className="tnum">{neighbors.get(picked.id)?.size ?? 0}</span> direct connections</p>
             {picked.scholarshipId && <ButtonLink href={`/scholarships/${picked.scholarshipId}`} size="sm" className="mt-4 w-full">Open scholarship<ArrowRight className="size-4" /></ButtonLink>}
           </div>
         ) : null}
         <div>
-          <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><Lightbulb className="size-5 text-amber" />What the graph found</h2>
+          <h2 className="mb-3 flex items-center gap-2 text-[22px] leading-tight"><Lightbulb className="size-5 text-amber" />What the graph found</h2>
           {!signedIn ? (
-            <p className="rounded-2xl border border-line bg-white p-5 text-[15px] text-muted"><Link href="/login?next=/graph" className="font-semibold text-brand-700 underline underline-offset-2">Sign in</Link> to place yourself on the graph and see paths to scholarships you&rsquo;d otherwise miss.</p>
+            <p className="rounded-2xl border border-line bg-surface p-5 text-[15px] text-muted"><Link href="/login?next=/graph" className="font-semibold text-brand-700 underline underline-offset-2">Sign in</Link> to place yourself on the graph and see paths to scholarships you&rsquo;d otherwise miss.</p>
           ) : g.insights.length === 0 ? (
-            <p className="rounded-2xl border border-line bg-white p-5 text-[15px] text-muted">No hidden connections yet. Add your province and course in your profile to find more.</p>
+            <p className="rounded-2xl border border-line bg-surface p-5 text-[15px] text-muted">No hidden connections yet. Add your province and course in your profile to find more.</p>
           ) : (
             <ul className="space-y-2">
               {g.insights.map((ins, i) => (
                 <li key={ins.kind}>
                   <button onClick={() => { setPicked(null); setInsight(insight === i ? null : i); }} aria-pressed={insight === i}
-                    className={`pressable w-full rounded-2xl border p-4 text-left transition-colors ${insight === i ? "border-brand-600 bg-brand-50" : "border-line bg-white hover:border-line-2"}`}>
-                    <span className="flex items-center justify-between gap-2"><span className="font-semibold">{ins.title}</span><span className="tnum rounded-full bg-white px-2 text-sm font-bold text-brand-700">{ins.scholarshipIds.length}</span></span>
+                    className={`pressable w-full rounded-2xl border p-4 text-left transition-colors ${insight === i ? "border-brand-600 bg-brand-50" : "border-line bg-surface hover:border-line-2"}`}>
+                    <span className="flex items-center justify-between gap-2"><span className="font-semibold">{ins.title}</span><span className="tnum rounded-full bg-surface px-2 text-sm font-semibold text-brand-700">{ins.scholarshipIds.length}</span></span>
                     <span className="mt-1 block text-sm text-muted">{ins.description}</span>
                   </button>
                 </li>

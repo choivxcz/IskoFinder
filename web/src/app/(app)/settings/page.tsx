@@ -18,7 +18,7 @@ export default function SettingsPage() {
   if (error) return <ErrorNote error={error} onRetry={reload} />;
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Profile & settings" sub="Changes re-check your matches straight away." />
+      <PageHeader kicker="Your account" title="Profile & settings" sub="Changes re-check your matches straight away." />
       {!p ? <Skeleton className="h-96" /> : <div className="space-y-8">
         <ProfileCard p={p} onSaved={setData} />
         <FinancialCard p={p} onSaved={setData} />
@@ -32,7 +32,7 @@ export default function SettingsPage() {
 function Section({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
   return (
     <Card className="p-6 md:p-8">
-      <h2 className="text-xl font-bold">{title}</h2>
+      <h2 className="text-[22px] leading-tight">{title}</h2>
       {sub && <p className="mt-1 text-[15px] text-muted">{sub}</p>}
       <div className="mt-6">{children}</div>
     </Card>
@@ -90,7 +90,7 @@ function FinancialCard({ p, onSaved }: { p: Profile; onSaved: (p: Profile) => vo
   }
   return (
     <Section title="Financial details" sub="Optional. Stored encrypted and used only to check income limits and special categories.">
-      {consented && <p className="mb-5 flex items-center gap-2 text-sm text-teal-700"><Lock className="size-4" />Consent given {fmtDate(p.sensitiveConsentAt)}</p>}
+      {consented && <p className="mb-5 flex items-center gap-2 text-sm text-ok"><Lock className="size-4" />Consent given {fmtDate(p.sensitiveConsentAt)}</p>}
       {!open ? <Button variant="secondary" onClick={() => setOpen(true)}>Add financial details</Button> : <>
         {!consented && <p className="mb-5 rounded-xl bg-wash p-4 text-sm text-ink-2">Saving this means you agree to let IskolarFinder process it for matching. It is never shared with providers or sent to the AI assistant.</p>}
         <FinancialFields f={f} set={(x) => setF((o) => ({ ...o, ...x }))} />

@@ -292,7 +292,7 @@ class Scholarship(Timestamped, Base):
     fingerprint: Mapped[str] = mapped_column(String(64), index=True)
     duplicate_of_id: Mapped[int | None] = mapped_column(ForeignKey("scholarship_opportunities.id", ondelete="SET NULL"))
     is_demo: Mapped[bool] = mapped_column(Boolean, default=False)  # synthetic dev data, badged in UI
-    # Built only from a search-result summary (e.g. a Facebook post seen through Google); hidden from students until verified.
+    # Built only from a search-result summary (e.g. a Facebook post seen through search); shown with a "check the source" label.
     is_lead: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
     archived_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 

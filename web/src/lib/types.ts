@@ -51,3 +51,9 @@ export interface Profile {
 
 export interface Notification { id: number; kind: string; title: string; body: string; scholarshipId: number | null; readAt: string | null; createdAt: string }
 export interface Region { code: string; name: string; provinces: string[] }
+
+/** /activity: real discovery runs and newest records. */
+export interface Activity {
+  scans: { source: string; finishedAt: string | null; read: number; created: number; updated: number }[];
+  newest: { id: number; title: string; provider: string | null; status: Status; discoveredAt: string }[];
+}

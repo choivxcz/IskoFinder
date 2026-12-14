@@ -2,18 +2,19 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertTriangle, ArrowLeft, BadgeCheck, CalendarDays, ExternalLink, FileText, Gift, Link2, ListChecks, Send } from "lucide-react";
-import { EligibilityChecks, MatchBadge, ProvenanceTag, SaveButton, ScholarshipCard, ScoreRing, StatusBadge } from "@/components/scholarship";
-import { Badge, Button, ButtonLink, Card, DemoBadge, ErrorNote, Skeleton } from "@/components/ui";
+import { AlertTriangle, ArrowLeft, Bot, Check, ExternalLink, FlaskConical, ListChecks, Quote, Search, ShieldCheck } from "lucide-react";
+import { EligibilityChecks, MatchRuler, ProvenanceTag, SaveButton, ScholarshipCard, StatusBadge } from "@/components/scholarship";
+import { Badge, Button, ButtonLink, ErrorNote, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { ApiError, api, useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { BENEFIT, LEVEL, MATCH, deadlineText, fmtDate, peso, timeAgo } from "@/lib/format";
+import { BENEFIT, LEVEL, MATCH, daysUntil, deadlineText, fmtDate, peso, timeAgo } from "@/lib/format";
 import { lenis } from "@/lib/motion";
-import type { Detail } from "@/lib/types";
+import type { Application, Detail } from "@/lib/types";
 
-const SECTIONS = [["eligibility", "Eligibility"], ["benefits", "Benefits"], ["documents", "Documents"], ["apply", "How to apply"], ["source", "Source"]];
+const SECTIONS = [["funding", "Funding"], ["eligibility", "Eligibility"], ["documents", "Documents"], ["apply", "How to apply"], ["source", "Source"]];
 const METHOD: Record<string, string> = { ONLINE: "Online form", IN_PERSON: "In person", EMAIL: "By email", MAIL: "By mail", MIXED: "Several ways" };
+const jump = (k: string) => { if (lenis) lenis.scrollTo(`#${k}`, { offset: -90 }); else document.getElementById(k)?.scrollIntoView(); };
 
 export default function ScholarshipPage() {
   const { id } = useParams<{ id: string }>();
@@ -27,172 +28,236 @@ export default function ScholarshipPage() {
     if (!user) return router.push(`/login?next=/scholarships/${id}`);
     setStarting(true);
     try {
-      await api("/me/applications", { method: "POST", body: { scholarship_id: Number(id) } });
+      const a = await api<Application>("/me/applications", { method: "POST", body: { scholarship_id: Number(id) } });
       toast("Added to your tracker with a document checklist");
-      router.push("/my");
-    } catch (e) { toast((e as ApiError).message, "error"); setStarting(false); }
+      if (s) setData({ ...s, application: a });
+    } catch (e) { toast((e as ApiError).message, "error"); }
+    setStarting(false);
+  }
+  async function toggleDoc(docId: number, ready: boolean) {
+    if (!s?.application) return;
+    try {
+      const a = await api<Application>(`/me/applications/${s.application.id}/documents/${docId}`, { method: "PATCH", body: { is_ready: ready } });
+      setData({ ...s, application: a });
+    } catch (e) { toast((e as ApiError).message, "error"); }
   }
 
   if (error) return <ErrorNote error={error} onRetry={reload} />;
-  if (!s) return <div className="space-y-4"><Skeleton className="h-6 w-40" /><Skeleton className="h-12 w-3/4" /><Skeleton className="h-64" /></div>;
+  if (!s) return <div className="space-y-4"><Skeleton className="h-5 w-40" /><Skeleton className="h-12 w-3/4" /><div className="grid gap-6 lg:grid-cols-[1fr_380px]"><Skeleton className="h-96" /><Skeleton className="h-72" /></div></div>;
   const m = s.match;
-  const money = s.benefitItems.filter((b) => b.amount);
-  return (
-    <article>
-      <Link href="/scholarships" className="draw-underline mb-6 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-2"><ArrowLeft className="size-4" />All scholarships</Link>
+  const days = daysUntil(s.closesOn);
+  const ask = `Explain the requirements of "${s.title}" and whether it fits me.`;
+  const track = s.application
+    ? <ButtonLink href="/my" variant="teal" size="lg"><Check className="size-4" />In your tracker</ButtonLink>
+    : <Button size="lg" loading={starting} onClick={start} disabled={s.status === "CLOSED"}><ListChecks className="size-4" />Track application</Button>;
 
-      <header className="mb-8">
-        <div className="mb-3 flex flex-wrap items-center gap-2">
+  return (
+    <article className="pb-24 lg:pb-0">
+      <Link href="/scholarships" className="group mb-6 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-muted hover:text-ink"><ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" />Back to discovery</Link>
+
+      {/* Trust masthead */}
+      <header className="rounded-2xl border border-line bg-surface p-6 shadow-[var(--shadow-card)] md:p-8">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13.5px]">
+          <span className="font-semibold text-ink">{s.provider ?? "Provider not stated"}</span>
+          {s.providerInfo?.isOfficial && <Badge tone="green"><ShieldCheck className="size-3.5" />Official source</Badge>}
+          {s.verification === "VERIFIED"
+            ? <span className="font-mono text-[12px] text-muted">Verified {s.lastVerifiedAt ? timeAgo(s.lastVerifiedAt) : ""}</span>
+            : <span className="font-mono text-[12px] text-muted">Not yet reviewed by a verifier</span>}
+        </div>
+        <h1 className="mt-3 max-w-[22ch] text-[30px] leading-[1.1] md:text-[44px]">{s.title}</h1>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           <StatusBadge status={s.status} />
-          {s.verification === "VERIFIED" ? <Badge tone="teal"><BadgeCheck className="size-3.5" />Verified</Badge> : <Badge tone="gray" title="Not yet reviewed by a verification officer">Not yet verified</Badge>}
-          {s.isDemo && <DemoBadge />}
+          <span className={`rounded-full border px-2.5 py-0.5 font-mono text-[12px] ${days != null && days >= 0 && days <= 7 ? "border-warn-line bg-warn-bg text-warn" : "border-line text-ink-2"}`}>{deadlineText(s.closesOn, s.status)}</span>
+          {s.levels.length > 0 && <span className="text-[13.5px] text-muted">{s.levels.map((l) => LEVEL[l] ?? l).join(" · ")}</span>}
         </div>
-        <p className="text-[15px] font-semibold text-muted">{s.provider ?? "Provider not stated"}</p>
-        <h1 className="mt-1 max-w-4xl text-[30px] leading-[1.1] font-bold md:text-[44px]">{s.title}</h1>
-        <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-[15px] text-ink-2">
-          <span className="flex items-center gap-2"><CalendarDays className="size-4 text-muted" />{deadlineText(s.closesOn, s.status)}</span>
-          {s.levels.length > 0 && <span>{s.levels.map((l) => LEVEL[l] ?? l).join(" · ")}</span>}
-          <span>{s.locations.join(", ")}</span>
-          {s.slots && <span className="tnum">{s.slots} slots</span>}
+        {s.description && <p className="mt-5 max-w-[68ch] text-[16px] leading-relaxed text-ink-2">{s.description}</p>}
+
+        <div className="mt-5 space-y-2">
+          {s.isDemo && <Callout tone="neutral" icon={<FlaskConical className="size-4" />} title="Demo data">This record is sample data for trying the app. It is not a real scholarship.</Callout>}
+          {s.isLead && s.verification !== "VERIFIED" && <Callout tone="lead" icon={<Search className="size-4" />} title="From a web search · check the post">We found this in a search result and haven&rsquo;t confirmed it with the provider. Open the original post before you apply.</Callout>}
+          {s.conflicts.length > 0 && <Callout tone="warn" icon={<AlertTriangle className="size-4" />} title="Sources disagree">
+            <ul className="list-disc pl-4">{s.conflicts.map((c) => <li key={c}>{c}</li>)}</ul>Check with the provider before relying on these details.
+          </Callout>}
         </div>
-        {s.statusReason && <p className="mt-2 text-sm text-muted">{s.statusReason}</p>}
-        <div className="mt-6 flex flex-wrap gap-2.5">
-          {s.application
-            ? <ButtonLink href="/my" variant="teal" size="lg"><ListChecks className="size-4" />In your tracker</ButtonLink>
-            : <Button size="lg" loading={starting} onClick={start} disabled={s.status === "CLOSED"}><ListChecks className="size-4" />Track my application</Button>}
-          {s.applicationUrl && <ButtonLink href={s.applicationUrl} variant="secondary" size="lg">Provider&rsquo;s application page<ExternalLink className="size-4" /></ButtonLink>}
-          <SaveButton id={s.id} saved={s.saved} onChange={(v) => setData({ ...s, saved: v })} className="h-13 w-13" />
+
+        <div className="mt-6 hidden flex-wrap items-center gap-3 border-t border-line pt-6 lg:flex">
+          {track}
+          <SaveButton id={s.id} saved={s.saved} onChange={(v) => setData({ ...s, saved: v })} className="size-12" />
+          <ButtonLink href={`/assistant?q=${encodeURIComponent(ask)}`} variant="secondary" size="lg"><Bot className="size-4" />Ask AI about this</ButtonLink>
+          <span className="flex-1" />
+          {s.announcementUrl && <a href={s.announcementUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-[14px] font-semibold text-brand-700 hover:underline">Original announcement<ExternalLink className="size-3.5" /></a>}
+          {s.applicationUrl && <a href={s.applicationUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-[14px] font-semibold text-brand-700 hover:underline">Application page<ExternalLink className="size-3.5" /></a>}
         </div>
       </header>
 
-      {s.conflicts.length > 0 && (
-        <div role="alert" className="mb-8 flex gap-3 rounded-2xl border border-amber/30 bg-amber-bg p-4">
-          <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber" />
-          <div className="text-[15px]">
-            <p className="font-semibold">Sources disagree about this scholarship</p>
-            <ul className="mt-1 list-disc pl-5 text-ink-2">{s.conflicts.map((c) => <li key={c}>{c}</li>)}</ul>
-            <p className="mt-1 text-sm text-muted">Check with the provider before you rely on these details.</p>
-          </div>
-        </div>
-      )}
-
-      <nav aria-label="On this page" className="sticky top-16 z-20 -mx-5 mb-8 flex gap-1 overflow-x-auto border-b border-line bg-canvas/90 px-5 py-2 backdrop-blur md:-mx-8 md:px-8">
-        {SECTIONS.map(([k, l]) => (
-          <a key={k} href={`#${k}`} onClick={(e) => { e.preventDefault(); if (lenis) lenis.scrollTo(`#${k}`, { offset: -130 }); else document.getElementById(k)?.scrollIntoView(); }}
-            className="pressable shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold text-ink-2 hover:bg-wash hover:text-ink">{l}</a>
+      {/* Mobile jump tabs */}
+      <nav aria-label="On this page" className="scrollbar-none sticky top-14 z-20 -mx-4 mt-4 flex gap-1 overflow-x-auto border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur lg:hidden">
+        {(m ? [["assessment", "Assessment"], ...SECTIONS] : SECTIONS).map(([k, l]) => (
+          <a key={k} href={`#${k}`} onClick={(e) => { e.preventDefault(); jump(k); }} className="shrink-0 rounded-full px-3 py-1.5 text-[13px] font-medium text-ink-2 hover:bg-wash">{l}</a>
         ))}
       </nav>
 
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_340px]">
-        <div className="min-w-0 space-y-12">
-          {s.description && <p className="max-w-3xl text-[17px] leading-relaxed text-ink-2">{s.description}</p>}
-
-          <Section id="eligibility" title="Eligibility" icon={<ListChecks className="size-5" />}>
-            {m ? <EligibilityChecks checks={m.checks} /> : s.eligibility.length ? (
-              <ul className="divide-y divide-line">{s.eligibility.map((c) => (
-                <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-[15px]"><span>{c.description}</span><ProvenanceTag p={c.provenance} /></li>
-              ))}</ul>
-            ) : <Missing>The announcement doesn&rsquo;t list eligibility rules.</Missing>}
-            {!user && <p className="mt-4 rounded-xl bg-brand-50 p-4 text-[15px] text-brand-900"><Link href={`/login?next=/scholarships/${s.id}`} className="font-semibold underline underline-offset-2">Sign in</Link> to check each rule against your profile.</p>}
-          </Section>
-
-          <Section id="benefits" title="Benefits" icon={<Gift className="size-5" />}>
-            {money.length > 0 && (
-              <div className="mb-5 grid gap-3 sm:grid-cols-2">
-                {money.map((b) => (
-                  <div key={b.id} className="rounded-2xl border border-line bg-white p-4">
-                    <p className="text-sm text-muted">{BENEFIT[b.kind] ?? b.kind}</p>
-                    <p className="tnum mt-1 text-2xl font-bold">{peso(b.amount!)}<span className="text-base font-semibold text-muted">{b.period ? ` / ${b.period.toLowerCase()}` : ""}</span></p>
-                  </div>
+      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,65fr)_minmax(320px,35fr)]">
+        <div className="min-w-0 space-y-10">
+          <Section id="funding" title="Funding ledger">
+            {s.benefitItems.length ? (
+              <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+                {s.benefitItems.map((b) => (
+                  <li key={b.id} className="grid gap-x-4 gap-y-1.5 p-4 sm:grid-cols-[170px_1fr_auto] sm:items-baseline">
+                    <span className="font-mono text-[17px] font-medium text-ink">{b.amount ? <>{peso(b.amount)}<span className="text-[12.5px] text-muted">{b.period ? ` / ${b.period.toLowerCase()}` : ""}</span></> : <span className="font-sans text-[14px] text-ink-2">{BENEFIT[b.kind] ?? b.kind}</span>}</span>
+                    <span className="text-[15px] text-ink-2">{b.description}</span>
+                    <span className="justify-self-start sm:justify-self-end"><ProvenanceTag p={b.provenance} /></span>
+                    {b.evidence && <Evidence q={b.evidence} />}
+                  </li>
                 ))}
-              </div>
-            )}
-            {s.benefitItems.length ? <ul className="divide-y divide-line">{s.benefitItems.map((b) => (
-              <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-[15px]"><span>{b.description}</span><ProvenanceTag p={b.provenance} /></li>
-            ))}</ul> : <Missing>Benefits are not disclosed in the announcement.</Missing>}
-            {s.duration && <p className="mt-3 text-[15px] text-ink-2"><span className="font-semibold">Duration:</span> {s.duration}</p>}
-            {s.renewalConditions && <p className="mt-1 text-[15px] text-ink-2"><span className="font-semibold">To renew:</span> {s.renewalConditions}</p>}
+              </ul>
+            ) : <Missing>The announcement doesn&rsquo;t say what the scholarship covers.</Missing>}
+            {(s.duration || s.renewalConditions) && <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+              {s.duration && <Row k="Duration">{s.duration}</Row>}
+              {s.renewalConditions && <Row k="To renew">{s.renewalConditions}</Row>}
+            </dl>}
           </Section>
 
-          <Section id="documents" title="Required documents" icon={<FileText className="size-5" />}>
-            {s.requirements.length ? <ul className="grid gap-2 sm:grid-cols-2">{s.requirements.map((r) => (
-              <li key={r.id} className="flex items-start justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3 text-[15px]">
-                <span>{r.name}{r.description && <span className="block text-sm text-muted">{r.description}</span>}</span><ProvenanceTag p={r.provenance} />
-              </li>
-            ))}</ul> : <Missing>No document list was published.</Missing>}
+          <Section id="eligibility" title={m ? "Rule-by-rule check" : "Eligibility rules"}>
+            {m ? <div className="rounded-xl border border-line bg-surface px-4"><EligibilityChecks checks={m.checks} /></div> : <>
+              {s.eligibility.length ? (
+                <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+                  {s.eligibility.map((c) => (
+                    <li key={c.id} className="flex flex-wrap items-start justify-between gap-2 p-4 text-[15px]"><span className="flex-1">{c.description}</span><ProvenanceTag p={c.provenance} />{c.evidence && <Evidence q={c.evidence} />}</li>
+                  ))}
+                </ul>
+              ) : <Missing>The announcement doesn&rsquo;t list eligibility rules.</Missing>}
+            </>}
           </Section>
 
-          <Section id="apply" title="How to apply" icon={<Send className="size-5" />}>
-            <dl className="grid gap-x-8 gap-y-4 text-[15px] sm:grid-cols-2">
+          <Section id="documents" title="Documents checklist">
+            {s.application?.documents.length ? (
+              <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+                {s.application.documents.map((d) => (
+                  <li key={d.id}><label className="flex min-h-12 cursor-pointer items-center gap-3 px-4 py-3 text-[15px]">
+                    <input type="checkbox" checked={d.isReady} onChange={(e) => toggleDoc(d.id, e.target.checked)} className="size-[18px] accent-brand-700" />
+                    <span className={d.isReady ? "text-muted line-through" : ""}>{d.name}</span>
+                  </label></li>
+                ))}
+              </ul>
+            ) : s.requirements.length ? (
+              <>
+                <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
+                  {s.requirements.map((r) => (
+                    <li key={r.id} className="flex items-start gap-3 p-4 text-[15px]">
+                      <span className="mt-1 size-4 shrink-0 rounded border border-line-2" aria-hidden />
+                      <span className="flex-1">{r.name}{r.description && <span className="block text-[13.5px] text-muted">{r.description}</span>}</span>
+                      <ProvenanceTag p={r.provenance} />
+                    </li>
+                  ))}
+                </ul>
+                {!s.application && <p className="mt-2 text-[13px] text-muted">Track this application to tick documents off as you prepare them.</p>}
+              </>
+            ) : <Missing>No document list was published.</Missing>}
+          </Section>
+
+          <Section id="apply" title="How to apply">
+            <dl className="grid gap-3 sm:grid-cols-2">
               <Row k="Method">{s.applicationMethod ? METHOD[s.applicationMethod] ?? s.applicationMethod : "Not disclosed"}</Row>
               <Row k="Application fee">{s.hasApplicationFee == null ? "Not disclosed" : s.hasApplicationFee ? "Yes" : "None"}</Row>
-              {s.periods.map((p) => (
-                <Row key={p.id} k={`${p.academicYear ?? "Application period"}${p.isCurrent ? " (current)" : ""}`}>
-                  {fmtDate(p.opensOn)} to {fmtDate(p.closesOn)} <ProvenanceTag p={p.provenance} />
-                </Row>
-              ))}
             </dl>
-            {s.applicationInstructions && <p className="mt-5 max-w-3xl rounded-2xl bg-white p-4 text-[15px] leading-relaxed whitespace-pre-line text-ink-2">{s.applicationInstructions}</p>}
+            {s.applicationInstructions && <div className="mt-3 rounded-xl border border-line bg-wash p-5 text-[15px] leading-relaxed whitespace-pre-line text-ink-2">{s.applicationInstructions}</div>}
           </Section>
 
-          <Section id="source" title="Where this came from" icon={<Link2 className="size-5" />}>
-            <dl className="grid gap-x-8 gap-y-4 text-[15px] sm:grid-cols-2">
-              <Row k="Provider">{s.providerInfo?.name ?? "Not stated"}{s.providerInfo?.isOfficial && <Badge tone="teal" className="ml-2">Official source</Badge>}</Row>
-              <Row k="Found through">{s.source ? `${s.source.name}` : "Manual submission"}</Row>
-              <Row k="Announcement">{s.announcementUrl ? <a href={s.announcementUrl} target="_blank" rel="noopener noreferrer nofollow" className="draw-underline font-semibold break-all text-brand-700">Open original<ExternalLink className="ml-1 inline size-3.5" /></a> : "No link"}</Row>
+          <Section id="source" title="Source & provenance">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Row k="Provider">{s.providerInfo?.name ?? "Not stated"}</Row>
+              <Row k="Found through">{s.source ? s.source.name : "Manual submission"}</Row>
               <Row k="Published">{fmtDate(s.announcementPublishedAt)}</Row>
-              <Row k="Verification">{s.verification === "VERIFIED" ? `Verified ${s.lastVerifiedAt ? timeAgo(s.lastVerifiedAt) : ""}` : "Awaiting review by a verification officer"}</Row>
+              <Row k="Verification">{s.verification === "VERIFIED" ? `Verified ${s.lastVerifiedAt ? timeAgo(s.lastVerifiedAt) : ""}` : "Awaiting review"}</Row>
               <Row k="Last updated">{timeAgo(s.updatedAt)}</Row>
+              <Row k="Coverage">{s.locations.join(", ") || "Not stated"}</Row>
             </dl>
-            <p className="mt-4 text-sm text-muted">Details marked AI-interpreted were read from unstructured text. We never fill in details an announcement leaves out.</p>
+            <p className="mt-3 text-[13px] text-muted">&ldquo;AI interpreted&rdquo; marks details read from unstructured text. We never fill in what an announcement leaves out.</p>
           </Section>
         </div>
 
-        <aside className="lg:sticky lg:top-36 lg:self-start">
-          <Card className="p-6">
+        {/* Sticky rail */}
+        <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start" aria-label="Assessment">
+          <div id="assessment" className="scroll-mt-28 rounded-xl border border-line bg-surface p-5 shadow-[var(--shadow-card)]">
+            <p className="eyebrow text-muted">Your assessment</p>
             {m ? <>
-              <div className="flex items-center gap-4">
-                <ScoreRing value={m.score} size={76} stroke={6} tone={MATCH[m.result].tone} />
-                <div><MatchBadge match={m} /><p className="mt-1.5 text-sm text-muted">Profile compatibility</p></div>
-              </div>
-              <p className="mt-5 text-[15px] text-ink-2">{m.summary}</p>
-              <dl className="mt-5 grid grid-cols-2 gap-2 text-center">
-                {([["Met", m.matched.length, "text-ok"], ["Not met", m.unmatched.length, "text-bad"], ["Need info", m.missing.length, "text-amber"], ["To confirm", m.toVerify.length, "text-teal-700"]] as const).map(([k, v, c]) => (
-                  <div key={k} className="rounded-xl bg-wash py-2.5"><dd className={`tnum text-xl font-bold ${c}`}>{v}</dd><dt className="text-xs text-muted">{k}</dt></div>
+              <p className="mt-2 font-display text-[24px] leading-tight font-medium">{MATCH[m.result].label}</p>
+              <MatchRuler checks={m.checks} className="mt-4" />
+              <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line text-center">
+                {([["Met", m.matched.length, "text-ok"], ["Not met", m.unmatched.length, "text-bad"], ["Need info", m.missing.length, "text-ink-2"], ["To verify", m.toVerify.length, "text-warn"]] as const).map(([k, v, c]) => (
+                  <div key={k} className="bg-surface py-2.5"><dd className={`font-mono text-[20px] font-medium ${c}`}>{v}</dd><dt className="text-[12px] text-muted">{k}</dt></div>
                 ))}
               </dl>
+              <p className="mt-4 text-[14px] leading-relaxed text-ink-2">{m.summary}</p>
               {m.missing.length > 0 && <ButtonLink href="/settings" variant="secondary" size="sm" className="mt-4 w-full">Add missing details</ButtonLink>}
-              <p className="mt-4 text-xs leading-relaxed text-muted">The percentage is how much of your profile matches the rules we could check. It is not your chance of being selected.</p>
+              <p className="mt-4 text-[12px] leading-relaxed text-muted">Counts the rules we could check against your profile. It is not your chance of being selected.</p>
             </> : <>
-              <p className="font-semibold">Do you qualify?</p>
-              <p className="mt-1 text-[15px] text-muted">{user ? "Finish your profile and we'll check each rule for you." : "Create a free profile and we'll check every rule for you."}</p>
-              <ButtonLink href={user ? "/onboarding" : `/register`} className="mt-4 w-full">{user ? "Finish profile" : "Check my eligibility"}</ButtonLink>
+              <p className="mt-2 font-display text-[22px] leading-snug font-medium">Do you qualify?</p>
+              <p className="mt-1.5 text-[14px] text-ink-2">{user ? "Finish your profile and every rule here gets checked." : "Create a free profile and every rule here gets checked."}</p>
+              <ButtonLink href={user ? "/onboarding" : `/register?next=/scholarships/${s.id}`} className="mt-4 w-full">{user ? "Finish profile" : "Check my eligibility"}</ButtonLink>
             </>}
-          </Card>
+          </div>
+
+          <div className="rounded-xl border border-line bg-surface p-5">
+            <p className="eyebrow text-muted">Application cycle</p>
+            {s.periods.length ? (
+              <ol className="mt-3 space-y-4 border-l border-line pl-4">
+                {s.periods.map((p) => (
+                  <li key={p.id} className="relative">
+                    <span className={`absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-surface ${p.isCurrent ? "bg-brand-700" : "bg-line-2"}`} aria-hidden />
+                    <p className="text-[13.5px] font-semibold">{p.academicYear ?? "Application period"}{p.isCurrent && <span className="ml-1.5 font-normal text-brand-700">· current</span>}</p>
+                    <p className="font-mono text-[12.5px] text-ink-2">{fmtDate(p.opensOn)} → {fmtDate(p.closesOn)}</p>
+                    <div className="mt-1"><ProvenanceTag p={p.provenance} /></div>
+                  </li>
+                ))}
+              </ol>
+            ) : <p className="mt-2 text-[14px] text-muted">No application period was published.</p>}
+            {s.statusReason && <p className="mt-3 border-t border-line pt-3 text-[13px] text-muted">{s.statusReason}</p>}
+          </div>
         </aside>
       </div>
 
       {s.related.length > 0 && (
         <section className="mt-16" aria-labelledby="rel">
-          <h2 id="rel" className="mb-4 text-xl font-bold">More from {s.provider}</h2>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{s.related.map((r) => <ScholarshipCard key={r.id} s={r} />)}</div>
+          <h2 id="rel" className="text-[24px] leading-tight">More from {s.provider}</h2>
+          <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{s.related.map((r) => <ScholarshipCard key={r.id} s={r} />)}</div>
         </section>
       )}
+
+      {/* Mobile sticky action bar, above the bottom tabs */}
+      <div className="fixed inset-x-0 bottom-16 z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:hidden">
+        <div className="flex-1 [&>*]:w-full">{track}</div>
+        <SaveButton id={s.id} saved={s.saved} onChange={(v) => setData({ ...s, saved: v })} className="size-12" />
+        <Link href={`/assistant?q=${encodeURIComponent(ask)}`} aria-label="Ask AI about this" className="pressable grid size-12 place-items-center rounded-sm border border-line-2"><Bot className="size-5" /></Link>
+      </div>
     </article>
   );
 }
 
-function Section({ id, title, icon, children }: { id: string; title: string; icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-36">
-      <h2 id={`${id}-h`} className="mb-4 flex items-center gap-2.5 text-xl font-bold"><span className="text-brand-600">{icon}</span>{title}</h2>
-      {children}
-    </section>
-  );
+function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+  return <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-28"><h2 id={`${id}-h`} className="mb-3 text-[22px] leading-tight">{title}</h2>{children}</section>;
 }
 function Row({ k, children }: { k: string; children: React.ReactNode }) {
-  return <div><dt className="text-sm text-muted">{k}</dt><dd className="mt-0.5 font-medium">{children}</dd></div>;
+  return <div className="rounded-xl border border-line bg-surface p-4"><dt className="eyebrow text-muted">{k}</dt><dd className="mt-1 text-[15px]">{children}</dd></div>;
 }
 function Missing({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-xl border border-dashed border-line-2 px-4 py-3 text-[15px] text-muted">{children}</p>;
+  return <p className="rounded-xl border border-dashed border-line-2 p-5 text-[14.5px] text-muted">{children}</p>;
+}
+function Evidence({ q }: { q: string }) {
+  return (
+    <details className="group col-span-full w-full text-[13px]">
+      <summary className="inline-flex cursor-pointer items-center gap-1 font-semibold text-brand-700 select-none hover:underline"><Quote className="size-3.5" />View source quote</summary>
+      <blockquote className="mt-2 border-l-2 border-line-2 pl-3 text-ink-2 italic">&ldquo;{q}&rdquo;</blockquote>
+    </details>
+  );
+}
+function Callout({ tone, icon, title, children }: { tone: "lead" | "warn" | "neutral"; icon: React.ReactNode; title: string; children: React.ReactNode }) {
+  const c = { lead: "border-lead-line bg-lead-bg text-lead", warn: "border-warn-line bg-warn-bg text-warn", neutral: "border-line-2 bg-wash text-ink-2" }[tone];
+  return (
+    <div role={tone === "warn" ? "alert" : undefined} className={`flex gap-3 rounded-md border p-3.5 text-[14px] ${c}`}>
+      <span className="mt-0.5 shrink-0">{icon}</span>
+      <div><p className="font-semibold">{title}</p><div className="mt-0.5 text-ink-2">{children}</div></div>
+    </div>
+  );
 }

@@ -8,8 +8,8 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..db import get_db
 from ..models import (
-    Application, BenefitKind, utcnow, CriterionKind as K, MatchResult, Provider, SavedScholarship, Scholarship,
-    ScholarshipStatus as S, StudentMatch, User,
+    Application, BenefitKind, utcnow, CriterionKind as K, DiscoveryJob, JobStatus, MatchResult, Provider, SavedScholarship,
+    Scholarship, ScholarshipStatus as S, Source, StudentMatch, User,
 )
 from ..ph_geo import REGIONS, canonical_province, region_of
 from ..schemas import ChatIn
@@ -167,6 +167,22 @@ def featured(user: User | None = Depends(optional_user), db: Session = Depends(g
                        .options(*FULL)).all()
     items = sorted(items, key=lambda s: (s.verification_status.value != "VERIFIED", -s.completeness, STATUS_RANK.get(s.status, 9)))[:6]
     return {"items": [card(s) for s in items]}
+
+
+@router.get("/activity")
+def activity(db: Session = Depends(get_db)):
+    """Real discovery work for the public activity feed: finished scans and the newest visible records. Nothing simulated."""
+    rows = db.execute(select(DiscoveryJob, Source.name).join(Source, Source.id == DiscoveryJob.source_id)
+                      .where(DiscoveryJob.status.in_([JobStatus.SUCCEEDED, JobStatus.PARTIAL]), Source.deleted_at.is_(None))
+                      .order_by(DiscoveryJob.finished_at.desc()).limit(6)).all()
+    newest = db.scalars(select(Scholarship).where(*visible_filter()).options(selectinload(Scholarship.provider))
+                        .order_by(Scholarship.created_at.desc()).limit(5)).all()
+    return {
+        "scans": [{"source": name.replace("Town search: ", "Web search · "), "finishedAt": j.finished_at.isoformat() if j.finished_at else None,
+                   "read": j.items_fetched, "created": j.scholarships_created, "updated": j.scholarships_updated} for j, name in rows],
+        "newest": [{"id": s.id, "title": s.title, "provider": s.provider.name if s.provider else None, "status": s.status.value,
+                    "discoveredAt": s.created_at.isoformat()} for s in newest],
+    }
 
 
 class TownIn(BaseModel):

@@ -151,25 +151,20 @@ def test_closed_announcement_is_not_stored(db):
     assert db.scalar(select(func.count()).select_from(Scholarship)) == 0
 
 
-def test_search_lead_hidden_until_approved(db):
+def test_search_lead_shown_with_unverified_status(db):
     text = ("Web search summary (unverified; not the page itself):\nThe Municipality of Pagsanjan is now accepting "
             "applications for its scholarship program for college students until December 30, 2099.")
     out, s = pipeline.ingest(db, FetchedItem(url="https://www.facebook.com/x/posts/1", title="facebook.com", text=text,
                                              lead=True), source(db), None)
     assert out == "CREATED" and s.is_lead and s.status == S.UNVERIFIED
-    visible = lambda: db.scalar(select(func.count()).select_from(Scholarship).where(*pipeline.visible_filter()))
-    assert visible() == 0
-    s.verification_status = V.VERIFIED
-    pipeline.refresh_status(db, s)
-    assert visible() == 1 and s.status != S.UNVERIFIED
-
+    assert db.scalar(select(func.count()).select_from(Scholarship).where(*pipeline.visible_filter())) == 1
 
 def test_town_searches_created_once_per_town(db):
     student(db)
     pipeline.sync_town_searches(db)
     pipeline.sync_town_searches(db)
     srcs = db.scalars(select(Source).where(Source.kind == SourceKind.WEB_SEARCH)).all()
-    assert len(srcs) == 1 and srcs[0].name == "Town search: Santa Cruz, Laguna" and "Santa Cruz Laguna scholarship program" in srcs[0].url
+    assert len(srcs) == 1 and srcs[0].name == "Town search: Santa Cruz, Laguna" and "Santa Cruz Laguna Philippines scholarship program" in srcs[0].url
 
 
 def test_town_search_reuses_saved_results_until_they_expire(db):
@@ -214,3 +209,26 @@ def test_failed_announcement_is_retried(db, monkeypatch):
     assert pipeline.ingest(db, item("complete"), src, None)[0] == "FAILED"
     monkeypatch.setattr(pipeline, "get_llm", lambda: None)
     assert pipeline.ingest(db, item("complete"), src, None)[0] == "CREATED"
+
+
+def test_quota_stops_job_and_schedules_retry(db, monkeypatch):
+    from app.services.llm import LLMQuotaError
+
+    calls = []
+
+    class Limited:
+        model = "x"
+
+        def parse(self, **kw):
+            calls.append(1)
+            raise LLMQuotaError("quota")
+
+    src = source(db, kind=SourceKind.RSS, url="https://feed.example/rss", interval_minutes=TOWN_MINUTES)
+    monkeypatch.setattr(pipeline, "get_llm", lambda: Limited())
+    monkeypatch.setattr(pipeline, "fetch_source", lambda s: [item("complete"), item("course"), item("gwa")])
+    job = pipeline.run_source(db, src.id)
+    assert len(calls) == 1 and job.status == JobStatus.PARTIAL
+    assert src.next_scan_at <= utcnow() + timedelta(hours=1, minutes=1)
+
+
+TOWN_MINUTES = 365 * 24 * 60

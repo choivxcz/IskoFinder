@@ -1,26 +1,33 @@
 import { Logo } from "@/components/Logo";
 
+const PROMISES = [
+  ["Scanned on a schedule", "Agency, school, LGU and foundation announcements, read daily."],
+  ["Checked rule by rule", "Each requirement is matched against your profile, with its source shown."],
+  ["Never guessed", "What an announcement leaves out stays marked as not disclosed."],
+];
+
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1fr_1fr]">
       <div className="flex flex-col px-5 py-8 sm:px-10 lg:px-16">
         <Logo />
         <main id="main" className="flex flex-1 items-center py-10">
-          <div className="animate-rise mx-auto w-full max-w-[400px]">{children}</div>
+          <div className="animate-rise mx-auto w-full max-w-[420px]">{children}</div>
         </main>
       </div>
-      <aside className="relative hidden overflow-hidden bg-ink lg:block" aria-hidden>
-        <div className="absolute inset-0 bg-[radial-gradient(70%_60%_at_70%_30%,#1a46a3_0%,transparent_70%),radial-gradient(50%_50%_at_20%_90%,#0b6e68_0%,transparent_70%)]" />
-        <div className="relative flex h-full flex-col justify-end p-16 text-white">
-          <div className="max-w-md space-y-3">
-            {[["Open", "Provincial academic grant", "Deadline tracked"], ["Opens soon", "National science scholarship", "Reminder set"], ["Closing soon", "City educational assistance", "Documents checklist"]].map(([s, t, d], i) => (
-              <div key={t} className="flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.06] px-5 py-4" style={{ transform: `translateX(${i * 24}px)` }}>
-                <div><p className="text-xs font-semibold text-teal-100">{s}</p><p className="mt-0.5 font-display text-lg font-semibold">{t}</p></div>
-                <p className="text-sm text-white/60">{d}</p>
-              </div>
+      <aside className="relative m-3 hidden flex-col justify-between overflow-hidden rounded-2xl bg-brand-700 p-12 text-canvas lg:flex" aria-hidden>
+        <p className="font-mono text-[11px] tracking-[0.07em] text-canvas/60 uppercase">IskolarFinder · for Filipino students</p>
+        <div>
+          <p className="max-w-[16ch] font-display text-[48px] leading-[1.05] font-medium">One profile. <em className="text-canvas/65">Every scholarship checked against it.</em></p>
+          <ol className="mt-12 grid grid-cols-3 gap-6 border-t border-canvas/20 pt-6">
+            {PROMISES.map(([t, b], i) => (
+              <li key={t}>
+                <span className="font-mono text-[12px] text-canvas/50">0{i + 1}</span>
+                <p className="mt-2 text-[15px] font-semibold text-canvas">{t}</p>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-canvas/65">{b}</p>
+              </li>
             ))}
-          </div>
-          <p className="mt-12 max-w-md font-display text-3xl leading-tight font-semibold">One profile. Every scholarship checked against it.</p>
+          </ol>
         </div>
       </aside>
     </div>

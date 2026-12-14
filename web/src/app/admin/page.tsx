@@ -31,8 +31,18 @@ export default function AdminOverview() {
   const t = o.totals, d = o.discovery;
   return (
     <>
-      <PageHeader title="Overview" sub={t.demo ? `${t.demo} of ${t.discovered} records are synthetic demo data.` : "All records come from discovery sources or staff submissions."}
+      <PageHeader kicker="Console" title="Overview" sub={t.demo ? `${t.demo} of ${t.discovered} records are synthetic demo data.` : "All records come from discovery sources or staff submissions."}
         action={<Button variant="secondary" loading={busy} onClick={maintenance}><Play className="size-4" />Run daily maintenance</Button>} />
+      <div className="mb-6 grid grid-cols-2 divide-line overflow-hidden rounded-xl border border-line bg-surface md:grid-cols-4 md:divide-x" aria-label="System health">
+        {([["Pending verification", t.pendingVerification, t.pendingVerification ? "bg-warn" : "bg-ok"], ["Flagged conflicts", t.withConflicts, t.withConflicts ? "bg-warn" : "bg-ok"],
+          ["Active sources", `${d.sourcesEnabled - d.sourcesFailing} / ${d.sourcesEnabled}`, d.sourcesFailing ? "bg-bad" : "bg-ok"],
+          ["Last scan", d.lastSuccessfulScan ? timeAgo(d.lastSuccessfulScan) : "Never", d.lastSuccessfulScan ? "bg-ok" : "bg-bad"]] as const).map(([k, v, dot]) => (
+          <div key={k} className="border-b border-line p-4 md:border-b-0">
+            <p className="flex items-center gap-2 text-[12.5px] text-muted"><span className={`size-2 rounded-full ${dot}`} aria-hidden />{k}</p>
+            <p className="mt-1.5 font-mono text-[20px] font-medium">{v}</p>
+          </div>
+        ))}
+      </div>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Stat label="Visible scholarships" value={t.visible} />
         <Stat label="Open or closing soon" value={(t.OPEN ?? 0) + (t.CLOSING_SOON ?? 0)} />
@@ -46,7 +56,7 @@ export default function AdminOverview() {
 
       <Card className="mt-6 p-6">
         <div className="flex flex-wrap items-end justify-between gap-2">
-          <h2 className="text-lg font-bold">New records per day, last 30 days</h2>
+          <h2 className="text-[22px] leading-tight">New records per day, last 30 days</h2>
           <p className="text-sm text-muted">Last successful scan {d.lastSuccessfulScan ? timeAgo(d.lastSuccessfulScan) : "never"} · next {d.nextScheduledScan ? fmtDate(d.nextScheduledScan, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "not scheduled"}</p>
         </div>
         <Daily rows={o.discoveredDaily} />
@@ -70,7 +80,7 @@ function Stat({ label, value, tone }: { label: string; value: number | string; t
   return (
     <Card className="p-4">
       <p className="text-[13px] text-muted">{label}</p>
-      <p className={`tnum mt-1 text-[28px] font-bold ${tone === "warn" ? "text-warn" : tone === "bad" ? "text-bad" : "text-ink"}`}>{value}</p>
+      <p className={`mt-2 font-mono text-[32px] font-medium leading-none ${tone === "warn" ? "text-warn" : tone === "bad" ? "text-bad" : "text-ink"}`}>{value}</p>
     </Card>
   );
 }
@@ -80,7 +90,7 @@ function Bars({ title, rows }: { title: string; rows: Pair[] }) {
   const max = Math.max(1, ...rows.map(([, v]) => v));
   return (
     <Card className="p-6">
-      <h2 className="mb-4 text-lg font-bold">{title}</h2>
+      <h2 className="mb-4 text-[22px] leading-tight">{title}</h2>
       {rows.length === 0 ? <p className="text-sm text-muted">No data yet.</p> : (
         <ul className="space-y-2.5">
           {rows.map(([k, v]) => (

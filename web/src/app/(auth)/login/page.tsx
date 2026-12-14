@@ -39,8 +39,9 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <>
-      <h1 className="text-[32px] font-bold">Welcome back</h1>
-      <p className="mt-2 mb-8 text-muted">Sign in to see your matches and deadlines.</p>
+      <p className="eyebrow text-muted">Sign in</p>
+      <h1 className="mt-2 text-[32px] leading-tight md:text-[36px]">Welcome <em>back</em>.</h1>
+      <p className="mt-3 mb-8 border-b border-line pb-6 text-ink-2">Sign in to see your matches and deadlines.</p>
       <Suspense><LoginForm /></Suspense>
       <p className="mt-6 text-sm text-muted">New here? <Link href="/register" className="font-semibold text-brand-700 hover:underline">Create a profile</Link></p>
     </>

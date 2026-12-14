@@ -29,8 +29,9 @@ export default function RegisterPage() {
   const fe = err?.fields ?? {};
   return (
     <>
-      <h1 className="text-[32px] font-bold">Create your profile</h1>
-      <p className="mt-2 mb-8 text-muted">Free for students. Takes about three minutes.</p>
+      <p className="eyebrow text-muted">Create profile</p>
+      <h1 className="mt-2 text-[32px] leading-tight md:text-[36px]">Create your <em>profile</em>.</h1>
+      <p className="mt-3 mb-8 border-b border-line pb-6 text-ink-2">Free for students. Takes about three minutes.</p>
       <form onSubmit={submit} className="space-y-5" noValidate>
         {err && !err.fields && <ErrorNote error={err} />}
         <Field label="Full name" error={fe.full_name}>{(id) => <Input id={id} autoComplete="name" required value={f.full_name} onChange={(e) => setF({ ...f, full_name: e.target.value })} aria-invalid={!!fe.full_name} />}</Field>
@@ -45,7 +46,7 @@ export default function RegisterPage() {
             </>
           )}
         </Field>
-        <label className="flex cursor-pointer gap-3 rounded-xl border border-line bg-white p-3.5 text-sm text-ink-2">
+        <label className="flex cursor-pointer gap-3 rounded-xl border border-line bg-surface p-3.5 text-sm text-ink-2">
           <input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.accept_privacy} onChange={(e) => setF({ ...f, accept_privacy: e.target.checked })} />
           <span>I have read the <Link href="/privacy" target="_blank" className="font-semibold text-brand-700 underline-offset-2 hover:underline">privacy notice</Link> and agree to IskolarFinder processing my profile to match me with scholarships.</span>
         </label>

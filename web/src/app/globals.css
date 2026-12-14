@@ -1,49 +1,58 @@
 @import "tailwindcss";
 
 /* IskolarFinder design tokens. Deep blue carries trust, teal carries "go", warm off-white keeps it calm. */
+/* IskolarFinder design system: warm editorial edtech (design-references/DESIGN_SPECIFICATION.md).
+   Ivory canvas, white surfaces, forest green brand, semantic pairs that pass WCAG AA. */
 @theme {
-  --color-ink: #0b1733;
-  --color-ink-2: #3d4a63;
-  --color-muted: #66728a;
-  --color-line: #e3e7ee;
-  --color-line-2: #d3d9e4;
-  --color-canvas: #f5f6f3;
+  --color-ink: #181a18;
+  --color-ink-2: #4e544e;
+  --color-muted: #666c65;
+  --color-line: #e4dfd5;
+  --color-line-2: #cfc8ba;
+  --color-canvas: #faf8f4;
   --color-surface: #ffffff;
-  --color-wash: #eef2f8;
+  --color-wash: #f3efe6;
+  --color-subtle: #eae4d7;
 
-  --color-brand-50: #eef4ff;
-  --color-brand-100: #dbe7ff;
-  --color-brand-200: #b8cdfb;
-  --color-brand-500: #2655c9;
-  --color-brand-600: #1a43aa;
-  --color-brand-700: #133487;
-  --color-brand-900: #0a1f55;
+  /* Forest green: primary actions, active states, brand mark. */
+  --color-brand-50: #e8f0eb;
+  --color-brand-100: #d3e4d9;
+  --color-brand-200: #b9d9c5;
+  --color-brand-500: #2a6447;
+  --color-brand-600: #1d5037;
+  --color-brand-700: #153e2b;
+  --color-brand-900: #0e2b1e;
 
-  --color-teal-50: #e6f6f4;
-  --color-teal-100: #c6ebe6;
-  --color-teal-500: #0f8c84;
-  --color-teal-600: #0b7069;
-  --color-teal-700: #0a5a55;
+  /* Semantic pairs: background / ink / border. */
+  --color-ok: #14472d;    --color-ok-bg: #e6f2ea;   --color-ok-line: #b9d9c5;
+  --color-info: #1e4663;  --color-info-bg: #ebf1f5; --color-info-line: #c4d6e3;
+  --color-warn: #8a530b;  --color-warn-bg: #fdf5e3; --color-warn-line: #ead3a1;
+  --color-lead: #5c4932;  --color-lead-bg: #f4efe6; --color-lead-line: #dfd3c0;
+  --color-neutral: #4e544e; --color-neutral-bg: #f0ede6; --color-neutral-line: #dcd6ca;
+  --color-bad: #992626;   --color-bad-bg: #fcecec;  --color-bad-line: #ecc2c2;
 
-  --color-ok: #137a3d;
-  --color-ok-bg: #e5f5ea;
-  --color-warn: #b84a0c;
-  --color-warn-bg: #fff0e3;
-  --color-amber: #9a5b00;
-  --color-amber-bg: #fdf3dc;
-  --color-bad: #b42318;
-  --color-bad-bg: #fdecea;
-  --color-info: #1d4ed8;
-  --color-info-bg: #e8efff;
+  /* Legacy aliases mapped onto the semantic set. */
+  --color-teal-50: #ebf1f5; --color-teal-100: #c4d6e3; --color-teal-500: #1e4663; --color-teal-600: #1e4663; --color-teal-700: #1e4663;
+  --color-amber: #8a530b; --color-amber-bg: #fdf5e3;
+  --color-gold: #8a530b; --color-gold-500: #8a530b; --color-gold-bg: #fdf5e3;
+  --color-vermilion: #992626;
 
-  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-serif), Georgia, serif;
+  --font-sans: var(--font-jakarta), system-ui, sans-serif;
+  --font-mono: var(--font-jb), ui-monospace, SFMono-Regular, monospace;
 
-  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --radius-sm: 8px;   /* buttons */
+  --radius-md: 10px;  /* inputs */
+  --radius-lg: 10px;
+  --radius-xl: 12px;  /* cards, drawers */
+  --radius-2xl: 16px; /* hero preview */
+  --radius-3xl: 20px;
+
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-in-out-quart: cubic-bezier(0.76, 0, 0.24, 1);
-  --shadow-card: 0 1px 2px rgb(11 23 51 / 0.04), 0 1px 1px rgb(11 23 51 / 0.03);
-  --shadow-lift: 0 12px 28px -12px rgb(11 23 51 / 0.18), 0 2px 6px rgb(11 23 51 / 0.05);
-  --shadow-pop: 0 24px 60px -20px rgb(11 23 51 / 0.35), 0 4px 12px rgb(11 23 51 / 0.08);
+  --shadow-card: 0 1px 2px rgb(24 26 24 / 0.03);
+  --shadow-lift: 0 8px 24px -4px rgb(21 62 43 / 0.07), 0 2px 6px rgb(24 26 24 / 0.03);
+  --shadow-pop: 0 8px 24px -4px rgb(21 62 43 / 0.1), 0 2px 6px rgb(24 26 24 / 0.04);
 }
 
 @layer base {
@@ -52,14 +61,14 @@
     background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-feature-settings: "ss01", "cv11";
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
-  h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.02em; }
-  :focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; border-radius: 6px; }
-  ::selection { background: var(--color-brand-100); }
-  .tnum { font-variant-numeric: tabular-nums; }
+  h1, h2, .font-display { font-family: var(--font-display); font-weight: 500 !important; letter-spacing: -0.02em; }
+  h3 { letter-spacing: -0.01em; }
+  :focus-visible { outline: 2px solid var(--color-brand-700); outline-offset: 2px; border-radius: 6px; }
+  ::selection { background: #d3e4d9; }
+  .tnum, .font-mono { font-variant-numeric: tabular-nums; }
 }
 
 @layer components {
@@ -69,20 +78,29 @@
   /* Linked cards lift 2px; only on devices that really hover. */
   .lift { transition: transform 240ms var(--ease-out-quint), box-shadow 240ms var(--ease-out-quint), border-color 200ms; }
   @media (hover: hover) and (pointer: fine) {
-    .lift:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); border-color: var(--color-line-2); }
+    .lift:hover { box-shadow: var(--shadow-lift); border-color: var(--color-line-2); }
   }
   .draw-underline { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 260ms var(--ease-out-quint); }
   .draw-underline:hover { background-size: 100% 1px; }
-  .skeleton { background: linear-gradient(90deg, #eceff4 0%, #f6f7fa 50%, #eceff4 100%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
+  .skeleton { background: linear-gradient(90deg, #eae4d7 0%, #f3efe6 50%, #eae4d7 100%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
+  .eyebrow { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.07em; text-transform: uppercase; }
+  /* Newspaper rules: a heavy line over a thin one. */
+  .rule-double { border-top: 3px solid var(--color-ink); box-shadow: inset 0 4px 0 var(--color-canvas), inset 0 5px 0 var(--color-ink); }
+  .dropcap::first-letter { font-family: var(--font-display); float: left; font-size: 3.6em; line-height: 0.85; padding: 0.06em 0.1em 0 0; }
+  .italic-serif { font-family: var(--font-display); font-style: italic; font-weight: 400; }
+  .lift-card { transition: border-color 180ms ease-out, box-shadow 180ms ease-out; }
+  .lift-card:hover { border-color: var(--color-line-2); box-shadow: var(--shadow-lift); }
+  .hairline { border-color: var(--color-line); }
   .scrollbar-none { scrollbar-width: none; }
   .scrollbar-none::-webkit-scrollbar { display: none; }
 }
 
+@keyframes desk { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
-@keyframes pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 rgb(15 140 132 / 0.45); } 50% { box-shadow: 0 0 0 6px rgb(15 140 132 / 0); } }
+@keyframes pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 rgb(21 62 43 / 0.4); } 50% { box-shadow: 0 0 0 6px rgb(21 62 43 / 0); } }
 .animate-rise { animation: rise 420ms var(--ease-out-quint) both; }
 .animate-pop { animation: pop 380ms var(--ease-out-quint); }
 .live-dot { animation: pulse-dot 2.4s ease-in-out infinite; }

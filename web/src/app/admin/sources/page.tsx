@@ -40,12 +40,12 @@ export default function SourcesPage() {
 
   return (
     <>
-      <PageHeader title="Sources & jobs" sub="Where discovery looks, how often, and how each scan went."
+      <PageHeader kicker="Console · discovery" title="Sources & jobs" sub="Where discovery looks, how often, and how each scan went."
         action={admin && <Button onClick={() => setAdding(!adding)}><Plus className="size-4" />Add source</Button>} />
       {adding && <AddSource onDone={(s) => { sources.setData({ items: [...(sources.data?.items ?? []), s] }); setAdding(false); }} />}
       <ManualSubmit />
 
-      <h2 className="mt-10 mb-4 text-lg font-bold">Sources</h2>
+      <h2 className="mt-10 mb-4 text-[22px] leading-tight">Sources</h2>
       {sources.error ? <ErrorNote error={sources.error} onRetry={sources.reload} /> : !sources.data ? <Skeleton className="h-64" /> : (
         <div className="grid grid-cols-1 gap-3">
           {sources.data.items.map((s) => (
@@ -72,11 +72,11 @@ export default function SourcesPage() {
         </div>
       )}
 
-      <h2 className="mt-10 mb-4 text-lg font-bold">Recent jobs</h2>
+      <h2 className="mt-10 mb-4 text-[22px] leading-tight">Recent jobs</h2>
       {!jobs.data ? <Skeleton className="h-40" /> : jobs.data.items.length === 0 ? <p className="text-sm text-muted">No scans yet.</p> : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-white">
+        <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="border-b border-line text-xs font-bold tracking-wide text-muted uppercase"><tr>
+            <thead className="border-b border-line text-xs font-semibold tracking-wide text-muted uppercase"><tr>
               <th className="px-4 py-3">Source</th><th className="px-4 py-3">Result</th><th className="px-4 py-3 text-right">Fetched</th><th className="px-4 py-3 text-right">New</th><th className="px-4 py-3 text-right">Created</th><th className="px-4 py-3 text-right">Updated</th><th className="px-4 py-3 text-right">Dupes</th><th className="px-4 py-3">When</th>
             </tr></thead>
             <tbody className="tnum divide-y divide-line">
@@ -138,7 +138,7 @@ function ManualSubmit() {
   }
   return (
     <Card className="p-6">
-      <h2 className="text-lg font-bold">Submit an announcement</h2>
+      <h2 className="text-[22px] leading-tight">Submit an announcement</h2>
       <p className="mt-1 mb-5 text-sm text-muted">Paste a post or notice you found (for example a Facebook post a provider shared). It goes through the same extraction, de-duplication and status checks as discovered items.</p>
       <form onSubmit={submit} className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="Title (optional)">{(id) => <Input id={id} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />}</Field>

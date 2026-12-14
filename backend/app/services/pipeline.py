@@ -22,7 +22,7 @@ from . import status as status_engine
 from .connectors import ConnectorUnavailable, FetchedItem, fetch_source
 from .dedupe import canonical_url, fingerprint, is_duplicate
 from .extraction import Extracted, _today, extract_heuristic, extract_llm, ground, normalize_geo, parse_iso, _KEYWORDS
-from .llm import LLMError, get_llm
+from .llm import LLMError, LLMQuotaError, get_llm
 from .matching import evaluate, facts_from_user, is_verified
 from .notify import notify, prefs
 
@@ -37,8 +37,7 @@ def content_hash(url: str | None, text: str) -> str:
 def visible_filter():
     """Records students may see: not rejected/flagged, not archived, not merged into another record."""
     return (Scholarship.verification_status.in_([V.VERIFIED, V.PENDING]), Scholarship.archived_at.is_(None),
-            Scholarship.duplicate_of_id.is_(None),
-            or_(Scholarship.is_lead.is_(False), Scholarship.verification_status == V.VERIFIED))
+            Scholarship.duplicate_of_id.is_(None))
 
 
 # ---------------- status ----------------
@@ -292,8 +291,7 @@ def students(db: Session):
 
 
 def rematch_scholarship(db: Session, s: Scholarship, *, notify_new: bool = True) -> None:
-    visible = (s.verification_status in (V.VERIFIED, V.PENDING) and not s.archived_at and not s.duplicate_of_id
-               and (not s.is_lead or s.verification_status == V.VERIFIED))
+    visible = s.verification_status in (V.VERIFIED, V.PENDING) and not s.archived_at and not s.duplicate_of_id
     for u in students(db):
         if visible:
             match_one(db, u, s, notify_new=notify_new)
@@ -325,6 +323,8 @@ def ingest(db: Session, item: FetchedItem, source: Source | None, job: Discovery
         ann.state, ann.classification_reason = AS.NOT_SCHOLARSHIP, "No scholarship-related keywords"
         return "NOT_SCHOLARSHIP", None
     llm = get_llm()
+    if llm:
+        db.commit()  # SQLite: never hold the write lock through a minutes-long AI call (it blocks every other write)
     kwargs = dict(title=item.title, text=item.text, url=item.url, published_on=item.published_at,
                   source_name=source.name if source else None)
     try:
@@ -336,7 +336,7 @@ def ingest(db: Session, item: FetchedItem, source: Source | None, job: Discovery
             method, model = "HEURISTIC", None
     except LLMError as e:
         ann.state, ann.error = AS.FAILED, str(e)
-        return "FAILED", None
+        return ("QUOTA" if isinstance(e, LLMQuotaError) else "FAILED"), None
     db.add(AnnouncementExtraction(announcement_id=ann.id, method=method, model=model, payload=ex.model_dump(mode="json")))
     if not ex.is_scholarship:
         ann.state, ann.classification_reason = AS.NOT_SCHOLARSHIP, ex.classification_reason
@@ -372,9 +372,16 @@ def run_source(db: Session, source_id: int, trigger: str = "SCHEDULED") -> Disco
     try:
         items = fetch_source(source)
         job.items_fetched = len(items)
+        quota_hit = False
         for it in items:
             try:
                 outcome, s = ingest(db, it, source, job)
+                if outcome == "QUOTA":  # stop spending requests; the rest is picked up by the retry below
+                    job.extraction_failures += 1
+                    quota_hit = True
+                    logs.append("AI quota reached: stopped early, retrying later")
+                    db.commit()
+                    break
                 if outcome != "SEEN":
                     job.announcements_new += 1
                 job.not_scholarship += outcome in ("NOT_SCHOLARSHIP", "SKIPPED")  # shortcut: skipped closed posts share this counter
@@ -393,6 +400,8 @@ def run_source(db: Session, source_id: int, trigger: str = "SCHEDULED") -> Disco
         job.status = JobStatus.PARTIAL if job.extraction_failures else JobStatus.SUCCEEDED
         source.last_success_at, source.consecutive_failures, source.last_error = utcnow(), 0, None
         source.next_scan_at = utcnow() + timedelta(minutes=source.interval_minutes)
+        if job.extraction_failures:  # some posts were not read (quota, timeout): come back for them soon
+            source.next_scan_at = min(source.next_scan_at, utcnow() + timedelta(hours=1 if quota_hit else 6))
     except (ConnectorUnavailable, PermissionError) as e:
         db.rollback()
         job.status, job.error = JobStatus.FAILED, str(e)
@@ -433,7 +442,7 @@ def town_source(db: Session, municipality: str, province: str, *, create: bool =
         return src
     y = date.today().year
     src = Source(name=f"Town search: {town_name(municipality)}, {province}", kind=SourceKind.WEB_SEARCH,
-                 category=ProviderType.LGU, url=f"{town_name(municipality)} {province} scholarship program application {y}",
+                 category=ProviderType.LGU, url=f"{town_name(municipality)} {province} Philippines scholarship program application {y}",
                  config={TOWN_SEARCH: key, "max_results": 6}, interval_minutes=TOWN_INTERVAL)
     db.add(src)
     db.flush()

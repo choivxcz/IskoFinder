@@ -11,11 +11,11 @@ export default function AuditPage() {
   if (error) return <ErrorNote error={error} onRetry={reload} />;
   return (
     <>
-      <PageHeader title="Audit log" sub="The last 300 security-relevant actions: sign-ins, profile and consent changes, verification, deletions." />
+      <PageHeader kicker="Console · security" title="Audit log" sub="The last 300 security-relevant actions: sign-ins, profile and consent changes, verification, deletions." />
       {!data ? <Skeleton className="h-80" /> : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-white">
+        <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="border-b border-line text-xs font-bold tracking-wide text-muted uppercase"><tr><th className="px-4 py-3">When</th><th className="px-4 py-3">Who</th><th className="px-4 py-3">Action</th><th className="px-4 py-3">Target</th><th className="px-4 py-3">Details</th></tr></thead>
+            <thead className="border-b border-line text-xs font-semibold tracking-wide text-muted uppercase"><tr><th className="px-4 py-3">When</th><th className="px-4 py-3">Who</th><th className="px-4 py-3">Action</th><th className="px-4 py-3">Target</th><th className="px-4 py-3">Details</th></tr></thead>
             <tbody className="divide-y divide-line">
               {data.items.map((r) => (
                 <tr key={r.id} className="align-top">

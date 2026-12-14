@@ -19,12 +19,12 @@ export default function ReviewQueue() {
   const { data, error, reload } = useApi<{ items: Row[] }>(`/admin/scholarships?${qs}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
   return (
     <>
-      <PageHeader title="Review queue" sub="Check each extracted record against its source before it counts as verified." />
+      <PageHeader kicker="Console · verification" title="Review queue" sub="Check each extracted record against its source before it counts as verified." />
       <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div role="tablist" className="flex gap-1 overflow-x-auto">
           {TABS.map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-              className={`pressable h-9 shrink-0 rounded-full px-3.5 text-sm font-semibold ${tab === k ? "bg-ink text-white" : "text-ink-2 hover:bg-wash"}`}>{l}</button>
+              className={`pressable h-9 shrink-0 rounded-full px-3.5 text-sm font-semibold ${tab === k ? "bg-brand-700 text-canvas" : "text-ink-2 hover:bg-wash"}`}>{l}</button>
           ))}
         </div>
         <div className="relative md:w-72">
@@ -33,9 +33,9 @@ export default function ReviewQueue() {
         </div>
       </div>
       {error ? <ErrorNote error={error} onRetry={reload} /> : !data ? <Skeleton className="h-80" /> : data.items.length === 0 ? <Empty title="Queue is clear">No records in this view.</Empty> : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-white">
+        <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
           <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="border-b border-line text-xs font-bold tracking-wide text-muted uppercase">
+            <thead className="border-b border-line text-xs font-semibold tracking-wide text-muted uppercase">
               <tr><th className="px-4 py-3">Scholarship</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Deadline</th><th className="px-4 py-3">Complete</th><th className="px-4 py-3">Source</th><th className="px-4 py-3">Found</th></tr>
             </thead>
             <tbody className="divide-y divide-line">

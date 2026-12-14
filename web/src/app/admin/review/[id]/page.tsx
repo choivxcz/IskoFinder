@@ -53,7 +53,7 @@ export default function ReviewRecord() {
       <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
         <div>
           <div className="mb-2 flex flex-wrap gap-2"><StatusBadge status={s.status} /><Badge tone={s.verification === "VERIFIED" ? "teal" : s.verification === "PENDING" ? "amber" : "red"}>{s.verification}</Badge>{s.isDemo && <DemoBadge />}{s.isLead && <LeadBadge />}</div>
-          <h1 className="text-[26px] leading-tight font-bold md:text-[32px]">{s.title}</h1>
+          <h1 className="text-[26px] leading-tight md:text-[32px]">{s.title}</h1>
           <p className="mt-1 text-muted">{s.provider ?? "No provider"} · <span className="tnum">{Math.round(s.completeness * 100)}%</span> complete · <Link href={`/scholarships/${s.id}`} className="draw-underline font-semibold text-brand-700">Public page</Link></p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -75,7 +75,7 @@ export default function ReviewRecord() {
       <div className="grid gap-6 xl:grid-cols-2">
         <Card className="flex min-h-0 flex-col overflow-hidden">
           <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-3">
-            <h2 className="font-bold">Source text</h2>
+            <h2 className="font-semibold">Source text</h2>
             {s.announcements.length > 1 && <Select aria-label="Announcement" className="h-9 w-auto text-sm" value={ann} onChange={(e) => setAnn(+e.target.value)}>
               {s.announcements.map((x, i) => <option key={x.id} value={i}>{x.source} · {fmtDate(x.fetchedAt)}</option>)}
             </Select>}
@@ -91,7 +91,7 @@ export default function ReviewRecord() {
 
         <div className="space-y-6">
           <Card className="p-5">
-            <h2 className="mb-4 font-bold">Extracted record</h2>
+            <h2 className="mb-4 font-semibold">Extracted record</h2>
             <ul className="space-y-2.5 text-[14px]">
               {s.eligibility.map((c) => <Item key={`c${c.id}`} label="Eligibility" text={c.description} p={c.provenance} ev={c.evidence} />)}
               {s.benefitItems.map((b) => <Item key={`b${b.id}`} label="Benefit" text={b.description} p={b.provenance} ev={b.evidence} />)}
@@ -100,7 +100,7 @@ export default function ReviewRecord() {
             </ul>
           </Card>
           <Card className="p-5">
-            <h2 className="mb-4 font-bold">Correct the record</h2>
+            <h2 className="mb-4 font-semibold">Correct the record</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Title" className="sm:col-span-2">{(fid) => <Input id={fid} value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} />}</Field>
               <Field label="Opens">{(fid) => <Input id={fid} type="date" value={edit.opens_on} onChange={(e) => setEdit({ ...edit, opens_on: e.target.value })} />}</Field>
@@ -119,7 +119,7 @@ export default function ReviewRecord() {
           </Card>
           {s.possibleDuplicates.length > 0 && (
             <Card className="p-5">
-              <h2 className="mb-3 font-bold">Possible duplicates</h2>
+              <h2 className="mb-3 font-semibold">Possible duplicates</h2>
               <ul className="divide-y divide-line">
                 {s.possibleDuplicates.map((d) => (
                   <li key={d.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
@@ -132,7 +132,7 @@ export default function ReviewRecord() {
             </Card>
           )}
           <Card className="p-5">
-            <h2 className="mb-3 font-bold">History</h2>
+            <h2 className="mb-3 font-semibold">History</h2>
             <ul className="space-y-2 text-sm">
               {s.verificationHistory.map((v, i) => <li key={`v${i}`}><span className="font-semibold">{v.action}</span> by {v.reviewer} · <span className="text-muted">{timeAgo(v.at)}</span>{v.notes && <span className="block text-muted">{v.notes}</span>}</li>)}
               {s.statusHistory.map((h, i) => <li key={`h${i}`}>Status {h.from ?? "new"} → <span className="font-semibold">{h.to}</span> · <span className="text-muted">{timeAgo(h.at)}</span>{h.reason && <span className="block text-muted">{h.reason}</span>}</li>)}

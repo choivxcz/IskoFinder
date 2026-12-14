@@ -77,7 +77,7 @@ export function LevelPicker({ value, onChange }: { value: string; onChange: (v: 
     <div role="radiogroup" aria-label="Education level" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       {Object.entries(LEVEL).map(([k, label]) => (
         <button type="button" key={k} role="radio" aria-checked={value === k} onClick={() => onChange(k)}
-          className={`pressable h-12 rounded-xl border text-[15px] font-semibold transition-colors ${value === k ? "border-brand-600 bg-brand-50 text-brand-700" : "border-line-2 bg-white text-ink-2 hover:border-ink-2/30"}`}>
+          className={`pressable h-12 rounded-xl border text-[15px] font-semibold transition-colors ${value === k ? "border-brand-600 bg-brand-50 text-brand-700" : "border-line-2 bg-surface text-ink-2 hover:border-ink-2/30"}`}>
           {label}
         </button>
       ))}
@@ -126,7 +126,7 @@ export function FinancialFields({ f, set }: { f: FinancialForm; set: Set<Financi
           {CATEGORIES.map((c) => {
             const on = f.categories.includes(c.v);
             return (
-              <label key={c.v} className={`pressable flex h-12 cursor-pointer items-center gap-3 rounded-xl border px-3.5 text-[15px] transition-colors ${on ? "border-teal-600 bg-teal-50 font-semibold text-teal-700" : "border-line-2 bg-white text-ink-2"}`}>
+              <label key={c.v} className={`pressable flex h-12 cursor-pointer items-center gap-3 rounded-xl border px-3.5 text-[15px] transition-colors ${on ? "border-teal-600 bg-teal-50 font-semibold text-teal-700" : "border-line-2 bg-surface text-ink-2"}`}>
                 <input type="checkbox" className="size-4 accent-teal-600" checked={on}
                   onChange={() => set({ categories: on ? f.categories.filter((x) => x !== c.v) : [...f.categories, c.v] })} />
                 {c.label}

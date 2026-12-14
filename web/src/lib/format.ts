@@ -1,20 +1,20 @@
 import type { MatchResult, Status } from "./types";
 
 export const STATUS: Record<Status, { label: string; tone: string }> = {
-  OPEN: { label: "Open", tone: "green" },
+  OPEN: { label: "Open", tone: "blue" },
   CLOSING_SOON: { label: "Closing soon", tone: "orange" },
-  UPCOMING: { label: "Opens soon", tone: "blue" },
-  ONGOING: { label: "Ongoing", tone: "teal" },
+  UPCOMING: { label: "Opens soon", tone: "gray" },
+  ONGOING: { label: "Ongoing", tone: "gray" },
   RENEWAL: { label: "Renewal only", tone: "gray" },
-  CLOSED: { label: "Closed", tone: "red" },
+  CLOSED: { label: "Closed", tone: "gray" },
   SUSPENDED: { label: "Suspended", tone: "red" },
   UNKNOWN: { label: "Dates unknown", tone: "gray" },
-  UNVERIFIED: { label: "Needs verification", tone: "amber" },
+  UNVERIFIED: { label: "Needs verification", tone: "lead" },
 };
 
 export const MATCH: Record<MatchResult, { label: string; short: string; tone: string }> = {
   QUALIFIED: { label: "You qualify", short: "Qualified", tone: "green" },
-  LIKELY_QUALIFIED: { label: "Likely qualified", short: "Likely", tone: "teal" },
+  LIKELY_QUALIFIED: { label: "Likely qualified", short: "Likely", tone: "green" },
   NEEDS_MORE_INFORMATION: { label: "Needs more info", short: "Need info", tone: "amber" },
   UNVERIFIED_REQUIREMENTS: { label: "Requirements unclear", short: "Unclear", tone: "gray" },
   NOT_QUALIFIED: { label: "Not eligible", short: "Not eligible", tone: "red" },

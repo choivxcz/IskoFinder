@@ -4,7 +4,7 @@ import { Logo } from "@/components/Logo";
 export const metadata = { title: "Privacy notice" };
 
 const S = ({ h, children }: { h: string; children: React.ReactNode }) => (
-  <section className="mt-10"><h2 className="text-xl font-bold">{h}</h2><div className="mt-3 space-y-3 text-[15.5px] leading-relaxed text-ink-2">{children}</div></section>
+  <section className="mt-10"><h2 className="text-xl font-semibold">{h}</h2><div className="mt-3 space-y-3 text-[15.5px] leading-relaxed text-ink-2">{children}</div></section>
 );
 
 export default function Privacy() {
@@ -12,7 +12,7 @@ export default function Privacy() {
     <div className="mx-auto max-w-2xl px-5 py-10">
       <Logo />
       <main id="main" className="mt-12">
-        <h1 className="text-4xl font-bold">Privacy notice</h1>
+        <h1 className="text-[32px] leading-tight md:text-[40px]">Privacy notice</h1>
         <p className="mt-3 text-muted">How IskolarFinder handles your personal information under the Data Privacy Act of 2012 (RA 10173).</p>
         <S h="What we collect">
           <p>Account details (name, email, password stored as a one-way hash) and the profile you choose to give: location, school, program, year level and GWA.</p>
