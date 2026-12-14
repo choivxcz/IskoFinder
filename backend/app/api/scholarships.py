@@ -1,0 +1,183 @@
+"""Public directory + detail (eligibility shown when signed in), stats, reference data, graph, assistant."""
+from datetime import date, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session, selectinload
+
+from ..db import get_db
+from ..models import (
+    Application, BenefitKind, utcnow, CriterionKind as K, MatchResult, Provider, SavedScholarship, Scholarship,
+    ScholarshipStatus as S, StudentMatch, User,
+)
+from ..ph_geo import REGIONS, canonical_province, region_of
+from ..schemas import ChatIn
+from ..security import optional_user, rate_limit
+from ..serializers import card, detail
+from ..services import assistant, graph
+from ..services.assistant import STATUS_RANK, TIER
+from ..services.matching import course_matches
+from ..services.pipeline import match_one, visible_filter
+from ..services.retrieval import bm25, doc_text
+
+router = APIRouter(tags=["scholarships"])
+FULL = (selectinload(Scholarship.criteria), selectinload(Scholarship.benefits), selectinload(Scholarship.periods),
+        selectinload(Scholarship.provider), selectinload(Scholarship.requirements), selectinload(Scholarship.source))
+
+
+@router.get("/scholarships")
+def list_scholarships(
+    q: str | None = Query(None, max_length=200),
+    status: list[S] = Query(default=[]),
+    region: str | None = None,
+    province: str | None = None,
+    level: str | None = None,
+    course: str | None = Query(None, max_length=120),
+    benefit: list[BenefitKind] = Query(default=[]),
+    fully_funded: bool = False,
+    no_fee: bool = False,
+    scope: str | None = Query(None, pattern="^(nearby|province|region|national)$"),
+    eligible_only: bool = False,
+    sort: str = Query("relevance", pattern="^(relevance|deadline|newest|match|title)$"),
+    page: int = Query(1, ge=1), page_size: int = Query(24, ge=1, le=100),
+    user: User | None = Depends(optional_user), db: Session = Depends(get_db),
+):
+    stmt = select(Scholarship).where(*visible_filter()).options(*FULL)
+    if status:
+        stmt = stmt.where(Scholarship.status.in_(status))
+    if fully_funded:
+        stmt = stmt.where(Scholarship.is_fully_funded.is_(True))
+    if no_fee:
+        stmt = stmt.where(Scholarship.has_application_fee.is_(False))
+    items = list(db.scalars(stmt).unique())
+    # shortcut: geo/course/benefit filters + ranking run in Python over the visible set (fine for thousands of records);
+    # push into SQL EXISTS subqueries if the catalogue grows past that.
+    p = user.profile if user else None
+    if scope and p:
+        province = province or (p.province if scope in ("nearby", "province") else None)
+        region = region or (p.region or region_of(p.province) if scope == "region" else None)
+    prov = canonical_province(province) if province else None
+    reg = region if region in REGIONS else (region_of(prov) if prov else None)
+
+    def geo_ok(s) -> bool:
+        geo = [c for c in s.criteria if c.kind in (K.PROVINCE, K.REGION, K.MUNICIPALITY)]
+        if scope == "national":
+            return not geo
+        if not (prov or reg):
+            return True
+        if not geo:
+            return scope != "nearby"  # nationwide programs also serve a province, except under "nearby"
+        if prov and any(c.kind in (K.PROVINCE,) and c.value == prov for c in geo):
+            return True
+        if prov and scope == "nearby" and p and p.municipality:
+            if any(c.kind == K.MUNICIPALITY and c.value.lower() in p.municipality.lower() for c in geo):
+                return True
+        return bool(reg) and any(c.kind == K.REGION and c.value == reg for c in geo) and scope != "nearby"
+
+    items = [s for s in items if geo_ok(s)]
+    if level:
+        items = [s for s in items if not any(c.kind == K.EDUCATION_LEVEL for c in s.criteria)
+                 or any(c.kind == K.EDUCATION_LEVEL and c.value == level for c in s.criteria)]
+    if course:
+        items = [s for s in items if not any(c.kind == K.COURSE for c in s.criteria)
+                 or any(c.kind == K.COURSE and course_matches(course, c.value) for c in s.criteria)]
+    if benefit:
+        items = [s for s in items if {b.kind for b in s.benefits} & set(benefit)]
+    matches = {m.scholarship_id: m for m in db.scalars(select(StudentMatch).where(StudentMatch.user_id == user.id))} if user else {}
+    if eligible_only and user:
+        items = [s for s in items if (m := matches.get(s.id)) and m.result in (MatchResult.QUALIFIED, MatchResult.LIKELY_QUALIFIED)]
+    scores = {}
+    if q:
+        sc = bm25(q, [doc_text(s) for s in items])
+        scores = {s.id: v for s, v in zip(items, sc)}
+        items = [s for s in items if scores[s.id] > 0]
+    far = date(2999, 1, 1)
+
+    def dl(s):
+        p_ = s.current_period
+        return p_.closes_on if p_ and p_.closes_on else far
+
+    if sort == "deadline":
+        items.sort(key=lambda s: (s.status in (S.CLOSED, S.SUSPENDED), dl(s)))
+    elif sort == "newest":
+        items.sort(key=lambda s: s.created_at, reverse=True)
+    elif sort == "title":
+        items.sort(key=lambda s: s.title.lower())
+    elif sort == "match" and matches:
+        items.sort(key=lambda s: (TIER[matches[s.id].result] if s.id in matches else 9, -(matches[s.id].score if s.id in matches else 0)))
+    else:
+        items.sort(key=lambda s: (-scores.get(s.id, 0), STATUS_RANK.get(s.status, 9), dl(s)))
+    saved = set(db.scalars(select(SavedScholarship.scholarship_id).where(SavedScholarship.user_id == user.id))) if user else set()
+    total = len(items)
+    page_items = items[(page - 1) * page_size: page * page_size]
+    return {"items": [card(s, matches.get(s.id), s.id in saved) for s in page_items], "total": total, "page": page,
+            "pageSize": page_size}
+
+
+@router.get("/scholarships/{sid}")
+def get_scholarship(sid: int, user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    s = db.scalar(select(Scholarship).where(Scholarship.id == sid).options(*FULL))
+    if not s or s.verification_status.value in ("REJECTED", "FLAGGED") or s.archived_at:
+        raise HTTPException(404, "Scholarship not found")
+    if s.duplicate_of_id:
+        raise HTTPException(301, f"Merged into {s.duplicate_of_id}", headers={"X-Merged-Into": str(s.duplicate_of_id)})
+    m = app = None
+    saved = False
+    if user:
+        m = db.scalar(select(StudentMatch).where(StudentMatch.user_id == user.id, StudentMatch.scholarship_id == sid))
+        if m is None and user.profile:
+            m = match_one(db, user, s, notify_new=False)
+            db.commit()
+        saved = bool(db.get(SavedScholarship, (user.id, sid)))
+        app = db.scalar(select(Application).where(Application.user_id == user.id, Application.scholarship_id == sid))
+    out = detail(s, m, saved, app)
+    rel = [x for x in db.scalars(select(Scholarship).where(*visible_filter(), Scholarship.id != sid,
+                                                           Scholarship.provider_id == s.provider_id).options(*FULL).limit(4))] \
+        if s.provider_id else []
+    out["related"] = [card(x) for x in rel]
+    return out
+
+
+@router.get("/stats")
+def stats(db: Session = Depends(get_db)):
+    vis = visible_filter()
+    by_status = dict(db.execute(select(Scholarship.status, func.count()).where(*vis).group_by(Scholarship.status)).all())
+    week = db.scalar(select(func.count()).select_from(Scholarship).where(*vis, Scholarship.created_at >= utcnow() - timedelta(days=7)))
+    providers = db.scalar(select(func.count(func.distinct(Scholarship.provider_id))).where(*vis))
+    demo = db.scalar(select(func.count()).select_from(Scholarship).where(*vis, Scholarship.is_demo.is_(True)))
+    total = sum(by_status.values())
+    return {"total": total, "open": by_status.get(S.OPEN, 0) + by_status.get(S.CLOSING_SOON, 0),
+            "upcoming": by_status.get(S.UPCOMING, 0), "closingSoon": by_status.get(S.CLOSING_SOON, 0),
+            "discoveredThisWeek": week, "providers": providers, "demoRecords": demo,
+            "byStatus": {k.value: v for k, v in by_status.items()}}
+
+
+@router.get("/featured")
+def featured(user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    items = db.scalars(select(Scholarship).where(*visible_filter(), Scholarship.status.in_([S.OPEN, S.CLOSING_SOON, S.UPCOMING]))
+                       .options(*FULL)).all()
+    items = sorted(items, key=lambda s: (s.verification_status.value != "VERIFIED", -s.completeness, STATUS_RANK.get(s.status, 9)))[:6]
+    return {"items": [card(s) for s in items]}
+
+
+@router.get("/reference/geo")
+def geo():
+    return {"regions": [{"code": c, "name": n, "provinces": p} for c, (n, p) in REGIONS.items()]}
+
+
+@router.get("/reference/providers")
+def providers(db: Session = Depends(get_db)):
+    return {"items": [{"id": p.id, "name": p.name, "type": p.type.value, "isOfficial": p.is_official}
+                      for p in db.scalars(select(Provider).order_by(Provider.name))]}
+
+
+@router.get("/graph")
+def knowledge_graph(user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    return graph.build(db, user)
+
+
+@router.post("/assistant/chat", dependencies=[rate_limit("chat", 20, 60)])
+def chat(body: ChatIn, user: User | None = Depends(optional_user), db: Session = Depends(get_db)):
+    history = [{"role": h.get("role") if h.get("role") in ("user", "assistant") else "user", "content": str(h.get("content", ""))[:2000]}
+               for h in body.history]
+    return assistant.answer(db, user, body.message, history)

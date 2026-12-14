@@ -1,0 +1,36 @@
+# Local full stack: Postgres + FastAPI (with the discovery scheduler) + Next.js web app.
+#   cp .env.example .env   # fill SECRET_KEY, FIELD_ENCRYPTION_KEY, ADMIN_EMAIL, ADMIN_PASSWORD
+#   docker compose up --build
+# Add SEED_DEMO=1 and ENV=development to .env to load the synthetic demo dataset.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: iskolarfinder
+      POSTGRES_USER: iskolarfinder
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iskolarfinder"]
+      interval: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://iskolarfinder:${POSTGRES_PASSWORD}@db:5432/iskolarfinder
+      ENV: ${ENV:-production}
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["8000:8000"]
+
+  web:
+    build:
+      context: ./web
+      args: { API_URL: "http://backend:8000" }
+    depends_on: [backend]
+    ports: ["3000:3000"]
+
+volumes:
+  pgdata:

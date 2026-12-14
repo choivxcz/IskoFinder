@@ -1,0 +1,11 @@
+.env
+*.db
+__pycache__/
+backend/venv/
+backend/.venv/
+.pytest_cache/
+node_modules/
+.next/
+.expo/
+mobile/dist/
+.playwright-cli/

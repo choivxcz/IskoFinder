@@ -1,0 +1,213 @@
+"""Source connectors. Each returns FetchedItems from *publicly accessible* content only:
+robots.txt is honoured, private/internal addresses are refused (SSRF guard), no login walls are bypassed.
+Add a new source type by writing one function and registering it in CONNECTORS."""
+from __future__ import annotations
+
+import ipaddress
+import logging
+import re
+import socket
+from dataclasses import dataclass
+from datetime import date, datetime
+from functools import lru_cache
+from urllib.parse import urljoin, urlsplit
+from urllib.robotparser import RobotFileParser
+
+import feedparser
+import httpx
+from bs4 import BeautifulSoup
+
+from ..config import get_settings
+from ..models import Source, SourceKind
+from .llm import LLMError, get_llm
+
+log = logging.getLogger(__name__)
+MAX_BYTES = 3_000_000
+LINK_HINT = re.compile(r"scholar|grant|iskolar|financial[- ]assistance|educational[- ]assistance|stipend|study[- ]now|apply", re.I)
+
+
+class ConnectorUnavailable(RuntimeError):
+    """Source type needs credentials / approval that are not configured."""
+
+
+@dataclass
+class FetchedItem:
+    url: str | None
+    title: str | None
+    text: str
+    published_at: date | None = None
+
+
+def _assert_public(url: str) -> None:
+    p = urlsplit(url)
+    if p.scheme not in ("http", "https") or not p.hostname:
+        raise ValueError(f"Refusing non-http URL: {url}")
+    for info in socket.getaddrinfo(p.hostname, None):
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            raise ValueError(f"Refusing internal address for {p.hostname}")
+
+
+def _client() -> httpx.Client:
+    return httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": get_settings().http_user_agent})
+
+
+@lru_cache(maxsize=256)
+def _robots(origin: str) -> RobotFileParser | None:
+    rp = RobotFileParser()
+    try:
+        with _client() as c:
+            r = c.get(origin + "/robots.txt")
+        if r.status_code >= 400:
+            return None  # no robots.txt -> allowed
+        rp.parse(r.text.splitlines())
+        return rp
+    except httpx.HTTPError:
+        return None
+
+
+def allowed_by_robots(url: str) -> bool:
+    p = urlsplit(url)
+    rp = _robots(f"{p.scheme}://{p.netloc}")
+    return True if rp is None else rp.can_fetch(get_settings().http_user_agent, url)
+
+
+def fetch(url: str, client: httpx.Client) -> httpx.Response:
+    _assert_public(url)
+    if not allowed_by_robots(url):
+        raise PermissionError(f"robots.txt disallows {url}")
+    with client.stream("GET", url) as r:
+        r.raise_for_status()
+        body = b""
+        for chunk in r.iter_bytes():
+            body += chunk
+            if len(body) > MAX_BYTES:
+                raise ValueError(f"Response too large: {url}")
+    return httpx.Response(r.status_code, headers=r.headers, content=body, request=r.request)
+
+
+def html_to_text(html: str) -> tuple[str | None, str, list[tuple[str, str]]]:
+    """Returns (title, readable text, [(href, anchor text)])."""
+    soup = BeautifulSoup(html, "html.parser")
+    title = soup.title.get_text(strip=True) if soup.title else None
+    links = [(a["href"], a.get_text(" ", strip=True)) for a in soup.find_all("a", href=True)]
+    for tag in soup(["script", "style", "noscript", "nav", "footer", "header", "form", "iframe", "svg"]):
+        tag.decompose()
+    main = soup.find("article") or soup.find("main") or soup.body or soup
+    for br in main.find_all(["br", "p", "li", "h1", "h2", "h3", "h4", "tr", "div"]):
+        br.insert_after("\n")
+    text = re.sub(r"\n\s*\n+", "\n\n", re.sub(r"[ \t\xa0]+", " ", main.get_text()))
+    return title, text.strip()[:60000], links
+
+
+def _page_item(url: str, client: httpx.Client) -> FetchedItem:
+    r = fetch(url, client)
+    title, text, links = html_to_text(r.text)
+    apply_links = [urljoin(url, h) for h, t in links if re.search(r"apply|application|form|register|portal", h + " " + t, re.I)]
+    if apply_links:
+        text += "\n\nLinks on this page:\n" + "\n".join(dict.fromkeys(apply_links[:10]))
+    return FetchedItem(url=str(r.url), title=title, text=text)
+
+
+# ---------------- connectors ----------------
+def rss(source: Source, client: httpx.Client) -> list[FetchedItem]:
+    r = fetch(source.url, client)
+    feed = feedparser.parse(r.content)
+    items = []
+    for e in feed.entries[:50]:
+        body = e.get("content", [{}])[0].get("value") or e.get("summary", "")
+        text = html_to_text(body)[1] if "<" in body else body
+        pub = None
+        if e.get("published_parsed"):
+            pub = date(*e.published_parsed[:3])
+        title = e.get("title")
+        link = e.get("link")
+        # Short teaser + scholarship keywords -> read the full article (respecting robots.txt).
+        if link and len(text) < 600 and LINK_HINT.search(f"{title} {text}"):
+            try:
+                full = _page_item(link, client)
+                text = full.text
+            except Exception as ex:  # keep teaser on failure
+                log.info("rss full-text fetch failed %s: %s", link, ex)
+        items.append(FetchedItem(url=link, title=title, text=text, published_at=pub))
+    return items
+
+
+def webpage(source: Source, client: httpx.Client) -> list[FetchedItem]:
+    """The page itself plus same-site links that look like scholarship announcements (depth 1)."""
+    r = fetch(source.url, client)
+    title, text, links = html_to_text(r.text)
+    items = [FetchedItem(url=str(r.url), title=title, text=text)]
+    host = urlsplit(str(r.url)).netloc
+    seen = {str(r.url)}
+    limit = int(source.config.get("max_pages", get_settings().max_pages_per_source))
+    for href, anchor in links:
+        u = urljoin(str(r.url), href).split("#")[0]
+        if u in seen or urlsplit(u).netloc != host or not LINK_HINT.search(f"{u} {anchor}"):
+            continue
+        if re.search(r"\.(pdf|jpg|jpeg|png|docx?|xlsx?|zip)$", u, re.I):
+            continue
+        seen.add(u)
+        try:
+            items.append(_page_item(u, client))
+        except Exception as ex:
+            log.info("skip %s: %s", u, ex)
+        if len(items) > limit:
+            break
+    return items
+
+
+def web_search(source: Source, client: httpx.Client) -> list[FetchedItem]:
+    llm = get_llm()
+    if not llm:
+        raise ConnectorUnavailable("Web search needs ANTHROPIC_API_KEY (uses Claude's web search tool)")
+    try:
+        results = llm.web_search(source.url or "scholarship Philippines now accepting applications",
+                                 max_results=int(source.config.get("max_results", 8)))
+    except LLMError as e:
+        raise ConnectorUnavailable(str(e)) from e
+    items = []
+    for url, _title in results:
+        try:
+            items.append(_page_item(url, client))
+        except Exception as ex:
+            log.info("search result skipped %s: %s", url, ex)
+    return items
+
+
+def facebook_page(source: Source, client: httpx.Client) -> list[FetchedItem]:
+    """Public posts of a Facebook Page via the official Graph API. Requires a token whose app has
+    Meta's 'Page Public Content Access' feature approved (or the page admin's own page token).
+    No scraping, no groups, no private content."""
+    s = get_settings()
+    token = source.config.get("access_token") or s.facebook_graph_token
+    if not token:
+        raise ConnectorUnavailable("FACEBOOK_GRAPH_TOKEN not configured. Requires Meta app review for "
+                                   "Page Public Content Access; use a WEBPAGE/RSS source or manual submission meanwhile.")
+    r = client.get(f"https://graph.facebook.com/{s.facebook_graph_version}/{source.url}/posts",
+                   params={"fields": "message,permalink_url,created_time", "limit": 25, "access_token": token})
+    if r.status_code != 200:
+        raise ConnectorUnavailable(f"Graph API error {r.status_code}: {r.json().get('error', {}).get('message', r.text[:200])}")
+    out = []
+    for p in r.json().get("data", []):
+        if not p.get("message"):
+            continue
+        pub = datetime.fromisoformat(p["created_time"].replace("+0000", "+00:00")).date() if p.get("created_time") else None
+        out.append(FetchedItem(url=p.get("permalink_url"), title=None, text=p["message"], published_at=pub))
+    return out
+
+
+CONNECTORS = {
+    SourceKind.RSS: rss,
+    SourceKind.WEBPAGE: webpage,
+    SourceKind.WEB_SEARCH: web_search,
+    SourceKind.FACEBOOK_PAGE: facebook_page,
+}
+
+
+def fetch_source(source: Source) -> list[FetchedItem]:
+    fn = CONNECTORS.get(source.kind)
+    if not fn:
+        raise ConnectorUnavailable(f"{source.kind.value} sources receive announcements by manual submission")
+    with _client() as c:
+        return fn(source, c)

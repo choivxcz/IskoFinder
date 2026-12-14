@@ -1,0 +1,15 @@
+fastapi>=0.118
+uvicorn[standard]>=0.37
+sqlalchemy>=2.0.43
+alembic>=1.16
+pydantic>=2.12
+pydantic-settings>=2.11
+email-validator>=2.3
+pyjwt>=2.10
+bcrypt>=4.3
+cryptography>=46
+httpx>=0.28
+feedparser>=6.0.12
+beautifulsoup4>=4.13
+anthropic>=0.70
+psycopg[binary]>=3.2.10

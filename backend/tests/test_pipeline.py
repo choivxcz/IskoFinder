@@ -1,0 +1,151 @@
+"""Discovery pipeline: idempotency, duplicates across sources, status, verification rules, matching, notifications."""
+from datetime import date, timedelta
+
+from sqlalchemy import func, select
+
+from app.models import (
+    AnnouncementState, DiscoveredAnnouncement, EduLevel, FinancialProfile, JobStatus, Notification, Provider,
+    ProviderType, Role, Scholarship, ScholarshipStatus as S, Source, SourceKind, StudentMatch, StudentProfile, User,
+    VerificationStatus as V, utcnow,
+)
+from app.services import pipeline
+from app.services.connectors import ConnectorUnavailable, FetchedItem
+from app.synthetic import announcements
+
+A = {a["key"]: a for a in announcements()}
+
+
+def item(key):
+    a = A[key]
+    return FetchedItem(url=a["url"], title=a["title"], text=a["text"])
+
+
+def source(db, **kw):
+    s = Source(name=kw.pop("name", "Test source"), kind=kw.pop("kind", SourceKind.MANUAL), category=ProviderType.OTHER, **kw)
+    db.add(s)
+    db.flush()
+    return s
+
+
+def student(db, **profile):
+    u = User(email="s@example.org", password_hash="x", full_name="Stu", role=Role.STUDENT)
+    db.add(u)
+    db.flush()
+    db.add(StudentProfile(user_id=u.id, **({"province": "Laguna", "region": "IV-A", "municipality": "Santa Cruz",
+                                             "education_level": EduLevel.COLLEGE, "course": "BS Computer Science",
+                                             "year_level": 1, "gwa": 1.5, "citizenship": "Filipino",
+                                             "consent_sensitive_at": utcnow()} | profile)))
+    db.add(FinancialProfile(user_id=u.id, monthly_household_income="12000"))
+    db.commit()
+    return u
+
+
+def test_ingest_is_idempotent(db):
+    src = source(db)
+    assert pipeline.ingest(db, item("complete"), src, None)[0] == "CREATED"
+    assert pipeline.ingest(db, item("complete"), src, None)[0] == "SEEN"
+    assert db.scalar(select(func.count()).select_from(Scholarship)) == 1
+
+
+def test_duplicate_from_second_source_merges(db):
+    pipeline.ingest(db, item("complete"), source(db, name="Foundation site"), None)
+    outcome, s = pipeline.ingest(db, item("duplicate"), source(db, name="News site"), None)
+    assert outcome == "UPDATED" and db.scalar(select(func.count()).select_from(Scholarship)) == 1
+    assert db.scalar(select(DiscoveredAnnouncement.state).where(DiscoveredAnnouncement.url == A["duplicate"]["url"])) == AnnouncementState.DUPLICATE
+
+
+def test_conflicting_deadline_from_another_source_flags_record(db):
+    pipeline.ingest(db, item("complete"), source(db), None)
+    from app.synthetic import _d
+    old, new = _d(date.today() + timedelta(days=40)), _d(date.today() + timedelta(days=50))  # same cycle, 10 days apart
+    text = A["duplicate"]["text"].replace(old, new)
+    assert text != A["duplicate"]["text"]
+    _, s = pipeline.ingest(db, FetchedItem(url=A["duplicate"]["url"], title=A["duplicate"]["title"], text=text), source(db, name="b"), None)
+    assert s.conflicts and s.status == S.UNVERIFIED
+
+
+def test_statuses_for_scenarios(db):
+    src = source(db)
+    got = {k: pipeline.ingest(db, item(k), src, None)[1] for k in ("conflict", "upcoming", "facebook")}
+    assert got["conflict"].status == S.UNVERIFIED
+    assert got["upcoming"].status == S.UPCOMING
+    assert [pipeline.ingest(db, item(k), src, None)[0] for k in ("closed", "renewal")] == ["SKIPPED", "SKIPPED"]
+    assert got["facebook"].status == S.CLOSING_SOON
+    assert pipeline.ingest(db, item("not_scholarship"), src, None)[0] == "NOT_SCHOLARSHIP"
+
+
+def test_auto_verify_only_on_official_domain(db):
+    prov = Provider(name="Lakeshore Education Foundation", type=ProviderType.FOUNDATION,
+                    website="https://lakeshore-foundation.example.org", is_official=True)
+    db.add(prov)
+    src = source(db, provider=prov)
+    _, s = pipeline.ingest(db, item("complete"), src, None)
+    assert s.verification_status == V.VERIFIED and s.last_verified_at
+    _, s2 = pipeline.ingest(db, item("course"), source(db, name="other"), None)
+    assert s2.verification_status == V.PENDING
+
+
+def test_new_cycle_adds_period(db):
+    src = source(db)
+    _, s = pipeline.ingest(db, item("gwa"), src, None)
+    nxt = A["gwa"]["text"].replace(str(date.today().year), "2099").replace(str(date.today().year + 1), "2099")
+    _, s2 = pipeline.ingest(db, FetchedItem(url=A["gwa"]["url"] + "/2099", title=None, text=nxt), src, None)
+    assert s2.id == s.id and len(s2.periods) == 2 and s2.current_period.closes_on.year == 2099
+
+
+def test_matching_and_notifications_on_discovery(db):
+    u = student(db)
+    src = source(db)
+    _, s = pipeline.ingest(db, item("complete"), src, None)
+    _, cebu = pipeline.ingest(db, item("conflict"), src, None)
+    db.commit()
+    m = db.scalar(select(StudentMatch).where(StudentMatch.user_id == u.id, StudentMatch.scholarship_id == s.id))
+    assert m.result.value in ("LIKELY_QUALIFIED", "QUALIFIED")
+    assert db.scalar(select(StudentMatch.result).where(StudentMatch.scholarship_id == cebu.id)).value == "NOT_QUALIFIED"
+    kinds = set(db.scalars(select(Notification.kind).where(Notification.user_id == u.id)))
+    assert "NEW_MATCH" in kinds
+
+
+def test_run_source_success_and_failure_backoff(db, monkeypatch):
+    src = source(db, kind=SourceKind.RSS, url="https://feed.example.org/rss", interval_minutes=1440)
+    db.commit()
+    monkeypatch.setattr(pipeline, "fetch_source", lambda s: [item("complete"), item("not_scholarship")])
+    job = pipeline.run_source(db, src.id, "MANUAL")
+    assert job.status == JobStatus.SUCCEEDED and job.scholarships_created == 1 and job.not_scholarship == 1
+
+    def boom(s):
+        raise TimeoutError("network down")
+    monkeypatch.setattr(pipeline, "fetch_source", boom)
+    job = pipeline.run_source(db, src.id)
+    db.refresh(src)
+    assert job.status == JobStatus.FAILED and src.consecutive_failures == 1
+    assert src.next_scan_at.replace(tzinfo=None) < (utcnow() + timedelta(minutes=20)).replace(tzinfo=None)  # quick retry
+
+    def unconfigured(s):
+        raise ConnectorUnavailable("token missing")
+    monkeypatch.setattr(pipeline, "fetch_source", unconfigured)
+    job = pipeline.run_source(db, src.id)
+    assert "token missing" in job.error
+
+
+def test_daily_maintenance_closes_and_reminds(db):
+    u = student(db)
+    src = source(db)
+    _, s = pipeline.ingest(db, item("facebook"), src, None)  # deadline in 5 days
+    from app.models import SavedScholarship
+    db.add(SavedScholarship(user_id=u.id, scholarship_id=s.id))
+    db.commit()
+    pipeline.daily_maintenance(db)
+    assert db.scalar(select(Notification).where(Notification.kind == "DEADLINE"))
+    pipeline.daily_maintenance(db, today=date.today() + timedelta(days=30))
+    db.refresh(s)
+    assert s.status == S.CLOSED
+
+
+def test_closed_announcement_is_not_stored(db):
+    text = ("Scholarship program for college students. Applications are open from January 5, 2020 "
+            "until the deadline on February 10, 2020. Grant covers tuition.")
+    out, s = pipeline.ingest(db, FetchedItem(url="https://ex.example/old", title="Old Scholarship 2020", text=text),
+                             source(db), None)
+    assert (out, s) == ("SKIPPED", None)
+    assert db.scalar(select(func.count()).select_from(Scholarship)) == 0

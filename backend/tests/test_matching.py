@@ -1,0 +1,93 @@
+from datetime import date
+from types import SimpleNamespace as NS
+
+from app.models import CriterionKind as K, MatchResult as R, Provenance as P
+from app.services.matching import StudentFacts, course_matches, evaluate
+
+
+def crit(kind, value=None, num=None, prov=P.EXPLICIT, desc="x"):
+    return NS(kind=kind, value=value, numeric_value=num, provenance=prov, description=desc)
+
+
+STUDENT = StudentFacts(region="IV-A", province="Laguna", municipality="Santa Cruz", education_level="COLLEGE",
+                       course="BS Computer Science", year_level=1, gwa=1.50, citizenship="Filipino", monthly_income=12000,
+                       birth_date=date(2007, 5, 1))
+
+
+def outcomes(o):
+    return {c.label: c.outcome for c in o.checks}
+
+
+def test_prompt_example_likely_qualified_with_interpreted_income():
+    cs = [crit(K.PROVINCE, "Laguna"), crit(K.EDUCATION_LEVEL, "COLLEGE"), crit(K.COURSE, "Computer Science"),
+          crit(K.MAX_GWA, num=1.75), crit(K.MAX_INCOME, num=15000, prov=P.AI_INTERPRETED)]
+    o = evaluate(STUDENT, cs, scholarship_verified=True)
+    assert o.result == R.LIKELY_QUALIFIED
+    assert outcomes(o)["Location"] == "MATCH" and outcomes(o)["Academic grade (GWA)"] == "MATCH"
+    assert "interpreted" in next(c for c in o.checks if c.label == "Household income").explanation
+
+
+def test_all_explicit_matches_on_verified_listing_is_qualified():
+    o = evaluate(STUDENT, [crit(K.PROVINCE, "Laguna"), crit(K.MAX_GWA, num=2.0)], scholarship_verified=True)
+    assert o.result == R.QUALIFIED and o.score == 100
+
+
+def test_unverified_listing_caps_at_likely():
+    assert evaluate(STUDENT, [crit(K.PROVINCE, "Laguna")], scholarship_verified=False).result == R.LIKELY_QUALIFIED
+
+
+def test_gwa_lower_is_better():
+    assert evaluate(StudentFacts(gwa=2.1), [crit(K.MAX_GWA, num=2.0)], scholarship_verified=True).result == R.NOT_QUALIFIED
+    assert evaluate(StudentFacts(gwa=1.25), [crit(K.MAX_GWA, num=2.0)], scholarship_verified=True).result == R.QUALIFIED
+
+
+def test_explicit_mismatch_is_authoritative():
+    o = evaluate(STUDENT, [crit(K.PROVINCE, "Cebu"), crit(K.MAX_GWA, num=2.0)], scholarship_verified=True)
+    assert o.result == R.NOT_QUALIFIED and "location" in o.summary
+
+
+def test_ai_interpreted_mismatch_needs_verification_not_rejection():
+    o = evaluate(STUDENT, [crit(K.COURSE, "Agriculture", prov=P.AI_INTERPRETED)], scholarship_verified=True)
+    assert o.result == R.LIKELY_QUALIFIED and outcomes(o)["Course / program"] == "VERIFY"
+
+
+def test_missing_profile_data():
+    o = evaluate(StudentFacts(province="Laguna"), [crit(K.PROVINCE, "Laguna"), crit(K.MAX_INCOME, num=20000)], scholarship_verified=True)
+    assert o.result == R.NEEDS_MORE_INFORMATION and o.as_dict()["missing"] == ["Household income"]
+
+
+def test_no_requirements_stated():
+    assert evaluate(STUDENT, [], scholarship_verified=True).result == R.UNVERIFIED_REQUIREMENTS
+
+
+def test_municipality_is_most_specific_level():
+    cs = [crit(K.PROVINCE, "Laguna"), crit(K.MUNICIPALITY, "Santa Cruz")]
+    assert evaluate(STUDENT, cs, scholarship_verified=True).result == R.QUALIFIED
+    other = StudentFacts(province="Laguna", municipality="Calamba")
+    assert evaluate(other, cs, scholarship_verified=True).result == R.NOT_QUALIFIED
+
+
+def test_region_covers_province():
+    assert evaluate(StudentFacts(province="Laguna"), [crit(K.REGION, "IV-A")], scholarship_verified=True).result == R.QUALIFIED
+
+
+def test_percent_grade_scale_is_never_auto_decided():
+    o = evaluate(STUDENT, [crit(K.MIN_PERCENT_GRADE, num=85)], scholarship_verified=True)
+    assert outcomes(o)["General average"] == "VERIFY"
+
+
+def test_special_category_privacy():
+    cs = [crit(K.SPECIAL_CATEGORY, "4PS")]
+    assert evaluate(StudentFacts(), cs, scholarship_verified=True).result == R.NEEDS_MORE_INFORMATION
+    assert evaluate(StudentFacts(special_categories={"4PS"}), cs, scholarship_verified=True).result == R.QUALIFIED
+
+
+def test_age():
+    assert evaluate(STUDENT, [crit(K.MAX_AGE, num=18)], scholarship_verified=True, today=date(2026, 12, 14)).result == R.NOT_QUALIFIED
+
+
+def test_course_families():
+    assert course_matches("BS Computer Science", "STEM")
+    assert course_matches("BS Civil Engineering", "Engineering")
+    assert not course_matches("BS Nursing", "Engineering")
+    assert not course_matches("BS Mechanical Engineering", "Civil Engineering")

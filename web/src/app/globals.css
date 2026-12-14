@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+/* IskolarFinder design tokens. Deep blue carries trust, teal carries "go", warm off-white keeps it calm. */
+@theme {
+  --color-ink: #0b1733;
+  --color-ink-2: #3d4a63;
+  --color-muted: #66728a;
+  --color-line: #e3e7ee;
+  --color-line-2: #d3d9e4;
+  --color-canvas: #f5f6f3;
+  --color-surface: #ffffff;
+  --color-wash: #eef2f8;
+
+  --color-brand-50: #eef4ff;
+  --color-brand-100: #dbe7ff;
+  --color-brand-200: #b8cdfb;
+  --color-brand-500: #2655c9;
+  --color-brand-600: #1a43aa;
+  --color-brand-700: #133487;
+  --color-brand-900: #0a1f55;
+
+  --color-teal-50: #e6f6f4;
+  --color-teal-100: #c6ebe6;
+  --color-teal-500: #0f8c84;
+  --color-teal-600: #0b7069;
+  --color-teal-700: #0a5a55;
+
+  --color-ok: #137a3d;
+  --color-ok-bg: #e5f5ea;
+  --color-warn: #b84a0c;
+  --color-warn-bg: #fff0e3;
+  --color-amber: #9a5b00;
+  --color-amber-bg: #fdf3dc;
+  --color-bad: #b42318;
+  --color-bad-bg: #fdecea;
+  --color-info: #1d4ed8;
+  --color-info-bg: #e8efff;
+
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-quart: cubic-bezier(0.76, 0, 0.24, 1);
+  --shadow-card: 0 1px 2px rgb(11 23 51 / 0.04), 0 1px 1px rgb(11 23 51 / 0.03);
+  --shadow-lift: 0 12px 28px -12px rgb(11 23 51 / 0.18), 0 2px 6px rgb(11 23 51 / 0.05);
+  --shadow-pop: 0 24px 60px -20px rgb(11 23 51 / 0.35), 0 4px 12px rgb(11 23 51 / 0.08);
+}
+
+@layer base {
+  html { -webkit-tap-highlight-color: transparent; }
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: -0.02em; }
+  :focus-visible { outline: 2px solid var(--color-brand-500); outline-offset: 2px; border-radius: 6px; }
+  ::selection { background: var(--color-brand-100); }
+  .tnum { font-variant-numeric: tabular-nums; }
+}
+
+@layer components {
+  /* Press feedback: every pressable shrinks a touch, instantly on press, smoothly on release. */
+  .pressable { transition: transform 160ms var(--ease-out-quint), background-color 160ms, color 160ms, box-shadow 200ms, border-color 160ms; }
+  .pressable:active:not(:disabled) { transform: scale(0.97); }
+  /* Linked cards lift 2px; only on devices that really hover. */
+  .lift { transition: transform 240ms var(--ease-out-quint), box-shadow 240ms var(--ease-out-quint), border-color 200ms; }
+  @media (hover: hover) and (pointer: fine) {
+    .lift:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); border-color: var(--color-line-2); }
+  }
+  .draw-underline { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 260ms var(--ease-out-quint); }
+  .draw-underline:hover { background-size: 100% 1px; }
+  .skeleton { background: linear-gradient(90deg, #eceff4 0%, #f6f7fa 50%, #eceff4 100%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
+  .scrollbar-none { scrollbar-width: none; }
+  .scrollbar-none::-webkit-scrollbar { display: none; }
+}
+
+@keyframes shimmer { to { background-position: -200% 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 rgb(15 140 132 / 0.45); } 50% { box-shadow: 0 0 0 6px rgb(15 140 132 / 0); } }
+.animate-rise { animation: rise 420ms var(--ease-out-quint) both; }
+.animate-pop { animation: pop 380ms var(--ease-out-quint); }
+.live-dot { animation: pulse-dot 2.4s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

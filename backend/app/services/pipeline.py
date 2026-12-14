@@ -1,0 +1,434 @@
+"""Discovery pipeline: fetch -> classify -> extract -> ground -> normalize -> dedupe -> classify status
+-> completeness/verification -> persist -> match -> notify. Idempotent per announcement content hash."""
+from __future__ import annotations
+
+import hashlib
+import logging
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlsplit
+
+from sqlalchemy import or_, select
+from sqlalchemy.orm import Session, selectinload
+
+from ..models import (
+    AnnouncementExtraction, AnnouncementState as AS, ApplicationPeriod, Benefit, BenefitKind, CriterionKind as K,
+    DiscoveredAnnouncement, DiscoveryJob, EduLevel, EligibilityCriterion, JobStatus, MatchResult, Provenance,
+    Provider, ProviderType, Requirement, SavedScholarship, Scholarship, ScholarshipStatus as S, Source,
+    StatusHistory, StudentMatch, StudentProfile, User, Verification, VerificationStatus as V, utcnow,
+)
+from ..ph_geo import norm
+from . import status as status_engine
+from .connectors import ConnectorUnavailable, FetchedItem, fetch_source
+from .dedupe import canonical_url, fingerprint, is_duplicate
+from .extraction import Extracted, _today, extract_heuristic, extract_llm, ground, normalize_geo, parse_iso, _KEYWORDS
+from .llm import LLMError, get_llm
+from .matching import evaluate, facts_from_user, is_verified
+from .notify import notify, prefs
+
+log = logging.getLogger(__name__)
+NEW_CYCLE_GAP_DAYS = 90
+
+
+def content_hash(url: str | None, text: str) -> str:
+    return hashlib.sha256(f"{canonical_url(url) or ''}\n{norm(text)[:20000]}".encode()).hexdigest()
+
+
+def visible_filter():
+    """Records students may see: not rejected/flagged, not archived, not merged into another record."""
+    return (Scholarship.verification_status.in_([V.VERIFIED, V.PENDING]), Scholarship.archived_at.is_(None),
+            Scholarship.duplicate_of_id.is_(None))
+
+
+# ---------------- status ----------------
+def refresh_status(db: Session, s: Scholarship, *, today: date | None = None, actor_id: int | None = None) -> bool:
+    today = today or date.today()
+    p = s.current_period
+    new, reason = status_engine.classify(
+        today=today, opens_on=p.opens_on if p else None, closes_on=p.closes_on if p else None,
+        is_renewal_only=s.is_renewal_only, accepting_explicit=s.field_provenance.get("_accepting_now") is True,
+        program_ongoing=s.field_provenance.get("_program_ongoing") is True, conflicts=s.conflicts,
+        override=s.status_override, published_on=s.announcement_published_at,
+    )
+    changed = new != s.status
+    if changed:
+        db.add(StatusHistory(scholarship_id=s.id, from_status=s.status.value if s.status else None,
+                             to_status=new.value, reason=reason, changed_by=actor_id))
+    s.status, s.status_reason = new, reason
+    return changed
+
+
+COMPLETENESS_FIELDS = ("title", "provider", "description", "criteria", "benefits", "requirements", "deadline",
+                       "how_to_apply", "announcement_url", "education_level")
+
+
+def completeness(s: Scholarship) -> float:
+    p = s.current_period
+    have = {
+        "title": bool(s.title), "provider": bool(s.provider_id), "description": bool(s.description),
+        "criteria": bool(s.criteria), "benefits": bool(s.benefits), "requirements": bool(s.requirements),
+        "deadline": bool(p and p.closes_on), "how_to_apply": bool(s.application_url or s.application_instructions),
+        "announcement_url": bool(s.announcement_url),
+        "education_level": any(c.kind == K.EDUCATION_LEVEL for c in s.criteria),
+    }
+    return round(sum(have.values()) / len(have), 2)
+
+
+# ---------------- normalization ----------------
+def _prov(pm: dict, field: str) -> tuple[Provenance, str | None]:
+    e = pm.get(field) or {}
+    return Provenance(e.get("provenance", "AI_INTERPRETED")), e.get("evidence")
+
+
+def build_children(ex: Extracted, pm: dict) -> tuple[list[EligibilityCriterion], list[Benefit], list[Requirement]]:
+    crit: list[EligibilityCriterion] = []
+
+    def c(kind, field, desc, value=None, num=None):
+        pv, evd = _prov(pm, field)
+        crit.append(EligibilityCriterion(kind=kind, value=value, numeric_value=num, description=desc, provenance=pv, evidence=evd))
+
+    regions, provinces = normalize_geo(ex)
+    for r in regions:
+        c(K.REGION, "regions", f"Resident of region {r}", value=r)
+    for p in provinces:
+        c(K.PROVINCE, "provinces", f"Resident of {p}", value=p)
+    for m in ex.municipalities:
+        c(K.MUNICIPALITY, "municipalities", f"Resident of {m}", value=m.strip())
+    for lv in ex.education_levels:
+        c(K.EDUCATION_LEVEL, "education_levels", f"{lv.replace('_', ' ').title()} student", value=lv)
+    for co in ex.courses:
+        c(K.COURSE, "courses", f"Enrolled in {co}", value=co)
+    for y in ex.year_levels:
+        c(K.YEAR_LEVEL, "year_levels", f"Year {y}", num=float(y))
+    if ex.max_gwa is not None:
+        c(K.MAX_GWA, "max_gwa", f"GWA of {ex.max_gwa:.2f} or better", num=ex.max_gwa)
+    if ex.min_percent_grade is not None:
+        c(K.MIN_PERCENT_GRADE, "min_percent_grade", f"General average of at least {ex.min_percent_grade:.0f}%", num=ex.min_percent_grade)
+    if ex.max_monthly_income_php is not None:
+        c(K.MAX_INCOME, "max_monthly_income_php", f"Monthly household income up to ₱{ex.max_monthly_income_php:,.0f}", num=ex.max_monthly_income_php)
+    if ex.min_age is not None:
+        c(K.MIN_AGE, "min_age", f"At least {ex.min_age} years old", num=float(ex.min_age))
+    if ex.max_age is not None:
+        c(K.MAX_AGE, "max_age", f"At most {ex.max_age} years old", num=float(ex.max_age))
+    if ex.citizenship:
+        c(K.CITIZENSHIP, "citizenship", f"{ex.citizenship} citizen", value=ex.citizenship)
+    for sc in ex.special_categories:
+        c(K.SPECIAL_CATEGORY, "special_categories", f"Must be {sc}", value=sc)
+    for o in ex.other_eligibility:
+        c(K.OTHER, "other_eligibility", o[:500])
+    benefits = [Benefit(kind=BenefitKind(b.kind), amount=b.amount_php, period=b.period, description=b.description[:500],
+                        provenance=Provenance.EXPLICIT if b.quote else Provenance.AI_INTERPRETED, evidence=b.quote or None)
+                for b in ex.benefits]
+    rpv, _ = _prov(pm, "required_documents")
+    reqs = [Requirement(name=d[:300], sort=i, provenance=rpv) for i, d in enumerate(dict.fromkeys(ex.required_documents))]
+    return crit, benefits, reqs
+
+
+def _provider(db: Session, name: str | None, ptype: str | None, source: Source | None) -> Provider | None:
+    if source and source.provider and (not name or norm(name) == norm(source.provider.name)):
+        return source.provider
+    if not name:
+        return source.provider if source else None
+    for p in db.scalars(select(Provider)):
+        if norm(p.name) == norm(name):
+            return p
+    p = Provider(name=name[:200], type=ProviderType(ptype) if ptype else (source.category if source else ProviderType.OTHER))
+    db.add(p)
+    db.flush()
+    return p
+
+
+def _domain(u: str | None) -> str:
+    return (urlsplit(u).hostname or "").removeprefix("www.") if u else ""
+
+
+def _auto_verify(s: Scholarship) -> str | None:
+    """System verification only when the announcement is on the provider's own official domain and clean."""
+    pr = s.provider
+    if not (pr and pr.is_official and pr.website and s.announcement_url):
+        return None
+    d1, d2 = _domain(pr.website), _domain(s.announcement_url)
+    if d1 and (d2 == d1 or d2.endswith("." + d1)) and not s.conflicts and s.completeness >= 0.7:
+        return f"Published on the provider's official domain ({d2}) with complete, non-conflicting details"
+    return None
+
+
+def upsert_scholarship(db: Session, ex: Extracted, pm: dict, ann: DiscoveredAnnouncement, source: Source | None,
+                       *, is_demo: bool = False) -> tuple[Scholarship, bool]:
+    provider = _provider(db, ex.provider_name, ex.provider_type, source)
+    title = ex.title or (ann.title or "Untitled scholarship")
+    fp = fingerprint(title, provider.name if provider else None)
+    opens, closes = parse_iso(ex.opens_on), parse_iso(ex.closes_on)
+    published = parse_iso(ex.published_on) or ann.published_at
+
+    existing = None
+    candidates = db.scalars(select(Scholarship).options(selectinload(Scholarship.periods)).where(
+        Scholarship.archived_at.is_(None), Scholarship.duplicate_of_id.is_(None),
+        or_(Scholarship.fingerprint == fp, Scholarship.provider_id == (provider.id if provider else -1),
+            Scholarship.announcement_url == ann.url))).all()
+    for cand in candidates:
+        dup, why = is_duplicate(title, provider.name if provider else None, ann.url,
+                                cand.title, cand.provider.name if cand.provider else None, cand.announcement_url)
+        if dup:
+            existing = cand
+            log.info("duplicate of #%s (%s)", cand.id, why)
+            break
+
+    crit, benefits, reqs = build_children(ex, pm)
+    extra_prov = {"_accepting_now": ex.accepting_now_explicit, "_program_ongoing": ex.program_ongoing}
+    conflicts = [f"Announcement also states deadline {d}" for d in ex.other_deadlines_mentioned]
+
+    if existing is None:
+        s = Scholarship(
+            title=title[:300], provider=provider, category=provider.type if provider else ProviderType.OTHER,
+            description=ex.description, scope=ex.scope, slots=ex.slots, duration=ex.duration,
+            renewal_conditions=ex.renewal_conditions, application_method=ex.application_method,
+            application_instructions=ex.application_instructions, application_url=ex.application_url,
+            announcement_url=ann.url, source=source, announcement_published_at=published,
+            is_renewal_only=ex.is_renewal_only, is_fully_funded=ex.is_fully_funded,
+            has_application_fee=ex.has_application_fee, fingerprint=fp, is_demo=is_demo,
+            field_provenance={**pm, **extra_prov}, conflicts=conflicts, criteria=crit, benefits=benefits, requirements=reqs,
+            periods=[ApplicationPeriod(academic_year=ex.academic_year, opens_on=opens, closes_on=closes, is_current=True,
+                                       provenance=_prov(pm, "closes_on")[0], evidence=_prov(pm, "closes_on")[1])]
+            if (opens or closes or ex.academic_year) else [],
+        )
+        db.add(s)
+        db.flush()
+        created = True
+    else:
+        s, created = existing, False
+        cur = s.current_period
+        new_cycle = bool(closes and cur and cur.closes_on and (closes - cur.closes_on).days > NEW_CYCLE_GAP_DAYS)
+        if new_cycle or not s.periods or (cur and not cur.closes_on and not cur.opens_on):
+            # Newer cycle (or first dated announcement): latest announcement becomes authoritative.
+            for p in s.periods:
+                p.is_current = False
+            if opens or closes or ex.academic_year:
+                s.periods.append(ApplicationPeriod(academic_year=ex.academic_year, opens_on=opens, closes_on=closes,
+                                                   is_current=True, provenance=_prov(pm, "closes_on")[0],
+                                                   evidence=_prov(pm, "closes_on")[1]))
+            old_reqs = {norm(r.name) for r in s.requirements}
+            if crit:
+                s.criteria = crit
+            if benefits:
+                s.benefits = benefits
+            if reqs:
+                s.requirements = reqs
+            s.announcement_url, s.announcement_published_at = ann.url or s.announcement_url, published or s.announcement_published_at
+            s.conflicts = conflicts
+            s.field_provenance = {**s.field_provenance, **pm, **extra_prov}
+            if reqs and old_reqs and old_reqs != {norm(r.name) for r in reqs}:
+                for uid in db.scalars(select(SavedScholarship.user_id).where(SavedScholarship.scholarship_id == s.id)):
+                    notify(db, uid, "REQUIREMENT_CHANGE", f"Requirements changed: {s.title}",
+                           "The required documents for this scholarship were updated in a newer announcement.",
+                           scholarship_id=s.id, dedupe_key=f"req:{s.id}:{ann.content_hash[:12]}")
+        else:
+            # Same cycle from another source: fill gaps, record disagreements instead of overwriting.
+            if cur and closes and cur.closes_on and closes != cur.closes_on:
+                note = f"{ann.source.name if ann.source else 'Another source'} states deadline {closes}, record has {cur.closes_on}"
+                s.conflicts = [*s.conflicts, note]
+                s.verification_status = V.PENDING
+            if cur and closes and not cur.closes_on:
+                cur.closes_on = closes
+            if cur and opens and not cur.opens_on:
+                cur.opens_on = opens
+            for f in ("description", "application_url", "application_instructions", "application_method", "slots",
+                      "duration", "renewal_conditions", "scope", "is_fully_funded", "has_application_fee"):
+                if getattr(s, f) is None and getattr(ex, f, None) is not None:
+                    setattr(s, f, getattr(ex, f))
+                    if f in pm:
+                        s.field_provenance = {**s.field_provenance, f: pm[f]}
+            if not s.criteria and crit:
+                s.criteria = crit
+            if not s.benefits and benefits:
+                s.benefits = benefits
+            if not s.requirements and reqs:
+                s.requirements = reqs
+        db.flush()
+
+    db.refresh(s)
+    s.completeness = completeness(s)
+    if s.verification_status == V.PENDING:
+        why = _auto_verify(s)
+        if why:
+            s.verification_status = V.VERIFIED
+            s.last_verified_at = utcnow()
+            db.add(Verification(scholarship_id=s.id, action="AUTO_VERIFY", notes=why))
+    refresh_status(db, s)
+    ann.scholarship_id = s.id
+    return s, created
+
+
+# ---------------- matching ----------------
+ACTIONABLE = {S.OPEN, S.CLOSING_SOON, S.UPCOMING, S.ONGOING}
+
+
+def match_one(db: Session, user: User, s: Scholarship, *, notify_new: bool) -> StudentMatch:
+    out = evaluate(facts_from_user(user), s.criteria, scholarship_verified=is_verified(s))
+    m = db.scalar(select(StudentMatch).where(StudentMatch.user_id == user.id, StudentMatch.scholarship_id == s.id))
+    is_new = m is None
+    if is_new:
+        m = StudentMatch(user_id=user.id, scholarship_id=s.id, result=out.result, score=out.score, details=out.as_dict())
+        db.add(m)
+    else:
+        m.result, m.score, m.details, m.computed_at = out.result, out.score, out.as_dict(), utcnow()
+    if notify_new and s.status in ACTIONABLE and out.result in (MatchResult.QUALIFIED, MatchResult.LIKELY_QUALIFIED):
+        notify(db, user.id, "NEW_MATCH", f"New match: {s.title}",
+               f"{out.summary} Status: {s.status.value.replace('_', ' ').title()}. {s.status_reason or ''}",
+               scholarship_id=s.id, dedupe_key=f"match:{s.id}")
+    elif notify_new and s.status in ACTIONABLE and user.profile and user.profile.province and any(
+            c.kind == K.PROVINCE and c.value == user.profile.province for c in s.criteria):
+        notify(db, user.id, "NEARBY_NEW", f"New in {user.profile.province}: {s.title}",
+               "A scholarship for students in your province was just discovered. Check if you qualify.",
+               scholarship_id=s.id, dedupe_key=f"nearby:{s.id}")
+    return m
+
+
+def students(db: Session):
+    return db.scalars(select(User).join(StudentProfile).where(User.is_active, User.deleted_at.is_(None))
+                      .options(selectinload(User.profile), selectinload(User.financial))).all()
+
+
+def rematch_scholarship(db: Session, s: Scholarship, *, notify_new: bool = True) -> None:
+    visible = s.verification_status in (V.VERIFIED, V.PENDING) and not s.archived_at and not s.duplicate_of_id
+    for u in students(db):
+        if visible:
+            match_one(db, u, s, notify_new=notify_new)
+        else:
+            db.query(StudentMatch).filter_by(user_id=u.id, scholarship_id=s.id).delete()
+
+
+def rematch_user(db: Session, user: User) -> None:
+    for s in db.scalars(select(Scholarship).where(*visible_filter()).options(selectinload(Scholarship.criteria))):
+        match_one(db, user, s, notify_new=False)
+
+
+# ---------------- ingestion ----------------
+def ingest(db: Session, item: FetchedItem, source: Source | None, job: DiscoveryJob | None, *,
+           is_demo: bool = False) -> tuple[str, Scholarship | None]:
+    """Process one fetched item. Returns (outcome, scholarship). Outcomes: SEEN, NOT_SCHOLARSHIP, SKIPPED, CREATED, UPDATED, FAILED."""
+    h = content_hash(item.url, item.text)
+    if db.scalar(select(DiscoveredAnnouncement.id).where(DiscoveredAnnouncement.content_hash == h)):
+        return "SEEN", None
+    ann = DiscoveredAnnouncement(source=source, job_id=job.id if job else None, url=item.url, title=item.title,
+                                 content_text=item.text, content_hash=h, published_at=item.published_at)
+    db.add(ann)
+    db.flush()
+    if not _KEYWORDS.search(f"{item.title or ''} {item.text}"):  # cheap pre-filter before any AI call
+        ann.state, ann.classification_reason = AS.NOT_SCHOLARSHIP, "No scholarship-related keywords"
+        return "NOT_SCHOLARSHIP", None
+    llm = get_llm()
+    kwargs = dict(title=item.title, text=item.text, url=item.url, published_on=item.published_at,
+                  source_name=source.name if source else None)
+    try:
+        if llm:
+            ex = extract_llm(llm, **kwargs)
+            method, model = "LLM", llm.model
+        else:
+            ex = extract_heuristic(**kwargs, provider_hint=source.provider.name if source and source.provider else None)
+            method, model = "HEURISTIC", None
+    except LLMError as e:
+        ann.state, ann.error = AS.FAILED, str(e)
+        return "FAILED", None
+    db.add(AnnouncementExtraction(announcement_id=ann.id, method=method, model=model, payload=ex.model_dump(mode="json")))
+    if not ex.is_scholarship:
+        ann.state, ann.classification_reason = AS.NOT_SCHOLARSHIP, ex.classification_reason
+        return "NOT_SCHOLARSHIP", None
+    ex, pm = ground(ex, f"{item.title or ''}\n{item.text}", item.url)
+    st, why = status_engine.classify(today=_today(), opens_on=parse_iso(ex.opens_on), closes_on=parse_iso(ex.closes_on),
+                                     is_renewal_only=ex.is_renewal_only, accepting_explicit=ex.accepting_now_explicit,
+                                     program_ongoing=ex.program_ongoing, published_on=parse_iso(ex.published_on) or item.published_at)
+    if st in (S.CLOSED, S.RENEWAL):  # only openings are kept; existing records still close by date on their own
+        ann.state, ann.classification_reason = AS.SKIPPED, f"Not an opening: {why}"
+        return "SKIPPED", None
+    s, created = upsert_scholarship(db, ex, pm, ann, source, is_demo=is_demo)
+    ann.state = AS.EXTRACTED if created else AS.DUPLICATE
+    ann.classification_reason = ex.classification_reason
+    rematch_scholarship(db, s)
+    return ("CREATED" if created else "UPDATED"), s
+
+
+def run_source(db: Session, source_id: int, trigger: str = "SCHEDULED") -> DiscoveryJob:
+    """One discovery job for one source. Commits per item so a late failure keeps earlier work."""
+    source = db.get(Source, source_id)
+    job = DiscoveryJob(source_id=source_id, trigger=trigger, log=[])
+    db.add(job)
+    source.last_scan_at = utcnow()
+    source.total_scans += 1
+    db.commit()
+    logs: list[str] = []
+    try:
+        items = fetch_source(source)
+        job.items_fetched = len(items)
+        for it in items:
+            try:
+                outcome, s = ingest(db, it, source, job)
+                if outcome != "SEEN":
+                    job.announcements_new += 1
+                job.not_scholarship += outcome in ("NOT_SCHOLARSHIP", "SKIPPED")  # shortcut: skipped closed posts share this counter
+                job.scholarships_created += outcome == "CREATED"
+                job.scholarships_updated += outcome == "UPDATED"
+                job.duplicates += outcome == "UPDATED"
+                job.extraction_failures += outcome == "FAILED"
+                if s:
+                    logs.append(f"{outcome}: #{s.id} {s.title}")
+                db.commit()
+            except Exception as e:  # one bad page must not sink the job
+                db.rollback()
+                job.extraction_failures += 1
+                logs.append(f"FAILED {it.url}: {e}")
+                log.exception("item failed")
+        job.status = JobStatus.PARTIAL if job.extraction_failures else JobStatus.SUCCEEDED
+        source.last_success_at, source.consecutive_failures, source.last_error = utcnow(), 0, None
+        source.next_scan_at = utcnow() + timedelta(minutes=source.interval_minutes)
+    except (ConnectorUnavailable, PermissionError) as e:
+        db.rollback()
+        job.status, job.error = JobStatus.FAILED, str(e)
+        source.last_error = str(e)
+        source.total_failures += 1
+        source.consecutive_failures += 1
+        source.next_scan_at = utcnow() + timedelta(minutes=source.interval_minutes)  # config issue: no fast retry
+    except Exception as e:
+        db.rollback()
+        job.status, job.error = JobStatus.FAILED, f"{type(e).__name__}: {e}"
+        source.last_error = job.error
+        source.total_failures += 1
+        source.consecutive_failures += 1
+        backoff = min(source.interval_minutes, 15 * 2 ** (source.consecutive_failures - 1))
+        source.next_scan_at = utcnow() + timedelta(minutes=backoff)
+    job.log = logs[-200:]
+    job.finished_at = utcnow()
+    db.commit()
+    return job
+
+
+def daily_maintenance(db: Session, today: date | None = None) -> dict:
+    """Recompute time-dependent statuses, notify status changes and upcoming deadlines."""
+    today = today or date.today()
+    changed = 0
+    for s in db.scalars(select(Scholarship).where(*visible_filter()).options(selectinload(Scholarship.periods))):
+        before = s.status
+        if refresh_status(db, s, today=today):
+            changed += 1
+            watchers = set(db.scalars(select(SavedScholarship.user_id).where(SavedScholarship.scholarship_id == s.id)))
+            if s.status in (S.OPEN, S.CLOSING_SOON) and before == S.UPCOMING:
+                watchers |= set(db.scalars(select(StudentMatch.user_id).where(
+                    StudentMatch.scholarship_id == s.id,
+                    StudentMatch.result.in_([MatchResult.QUALIFIED, MatchResult.LIKELY_QUALIFIED]))))
+                for uid in watchers:
+                    notify(db, uid, "OPENING", f"Now open: {s.title}", s.status_reason or "", scholarship_id=s.id,
+                           dedupe_key=f"open:{s.id}:{today.year}")
+            else:
+                for uid in watchers:
+                    notify(db, uid, "STATUS_CHANGE", f"{s.title} is now {s.status.value.replace('_', ' ').lower()}",
+                           s.status_reason or "", scholarship_id=s.id, dedupe_key=f"status:{s.id}:{s.status.value}:{today}")
+        p = s.current_period
+        if p and p.closes_on and today <= p.closes_on:
+            days = (p.closes_on - today).days
+            uids = set(db.scalars(select(SavedScholarship.user_id).where(SavedScholarship.scholarship_id == s.id)))
+            for uid in uids:
+                if days <= prefs(db, uid).deadline_reminder_days:
+                    notify(db, uid, "DEADLINE", f"{days} day{'s' if days != 1 else ''} left: {s.title}",
+                           f"Applications close on {p.closes_on:%B %d, %Y}. Check your document checklist.",
+                           scholarship_id=s.id, dedupe_key=f"deadline:{s.id}:{p.closes_on}")
+    db.commit()
+    return {"status_changes": changed}
