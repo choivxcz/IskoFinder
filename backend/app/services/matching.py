@@ -208,7 +208,9 @@ def evaluate(st: StudentFacts, criteria, *, scholarship_verified: bool, today: d
         prov = Provenance.AI_INTERPRETED if Provenance.AI_INTERPRETED in provs else (
             Provenance.VERIFIED if provs == {Provenance.VERIFIED} else Provenance.EXPLICIT)
         # The rule engine is authoritative only for explicitly stated (or verified) conditions.
-        if prov == Provenance.AI_INTERPRETED and outcome in ("MATCH", "NO_MATCH"):
+        # A stated place (one non-AI geo row) settles location even if another geo row was AI-read.
+        settled = key == "GEOGRAPHY" and provs - {Provenance.AI_INTERPRETED}
+        if prov == Provenance.AI_INTERPRETED and outcome in ("MATCH", "NO_MATCH") and not settled:
             why = ("Appears to match. " if outcome == "MATCH" else "May not match. ") + why + \
                   " (This requirement was interpreted from unstructured text, so confirm it with the provider.)"
             outcome = "VERIFY"
@@ -255,6 +257,12 @@ def facts_from_user(user) -> StudentFacts:
             st.monthly_income = None
         st.special_categories = set(filter(None, (f.special_categories or "").split(","))) if f.special_categories is not None else None
     return st
+
+
+def outside_area(criteria, st: StudentFacts) -> bool:
+    """True when a program is limited to a place the student does not live in."""
+    rows = [c for c in criteria if c.kind in GEO]
+    return bool(rows) and _geo_check(rows, st)[0] == "NO_MATCH"
 
 
 def is_verified(s) -> bool:

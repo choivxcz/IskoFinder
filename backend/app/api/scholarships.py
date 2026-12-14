@@ -17,7 +17,7 @@ from ..security import current_user, optional_user, rate_limit
 from ..serializers import card, detail
 from ..services import assistant, graph
 from ..services.assistant import STATUS_RANK, TIER
-from ..services.matching import course_matches
+from ..services.matching import course_matches, facts_from_user, outside_area
 from ..services.pipeline import (
     TOWN_SEARCH, match_one, name_source, name_status, request_name_search, request_town_search, town_name, town_source, town_status, visible_filter,
 )
@@ -79,6 +79,9 @@ def list_scholarships(
         return bool(reg) and any(c.kind == K.REGION and c.value == reg for c in geo) and scope != "nearby"
 
     items = [s for s in items if geo_ok(s)]
+    if p and not (region or province or municipality):  # no place picked: hide programs limited to other places
+        facts = facts_from_user(user)
+        items = [s for s in items if not outside_area(s.criteria, facts)]
     if municipality:  # what that town's web search saved, plus programs limited to the town or its province
         town, key = town_name(municipality).lower(), f"{town_name(municipality)}|{prov}"
         items = [s for s in items if (s.source and (s.source.config or {}).get(TOWN_SEARCH) == key)

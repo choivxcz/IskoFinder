@@ -15,6 +15,7 @@ from ..schemas import ApplicationIn, ApplicationPatch, DeviceIn, DocumentIn, Doc
 from ..security import COOKIE, audit, current_user
 from ..serializers import application_out, card, notification_out
 from ..services.assistant import STATUS_RANK, TIER
+from ..services.matching import facts_from_user, outside_area
 from ..services.notify import prefs
 from ..services.pipeline import rematch_user, visible_filter
 
@@ -214,6 +215,7 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
     recent = db.scalars(select(Scholarship).where(*visible_filter(), Scholarship.created_at >= utcnow() - timedelta(days=14))
                         .options(*LOAD).order_by(Scholarship.created_at.desc()).limit(6)).all()
     matches = {m.scholarship_id: m for m, _ in rows}
+    facts = facts_from_user(user)
     apps = db.scalars(select(Application).where(Application.user_id == user.id)).all()
     counts = {r.value: 0 for r in MatchResult}
     for m, _ in rows:
@@ -225,7 +227,7 @@ def dashboard(user: User = Depends(current_user), db: Session = Depends(get_db))
         "recommended": [card(s, m, s.id in saved) for m, s in rows[:8]],
         "openNow": [card(s, matches.get(s.id), s.id in saved) for s in open_[:6]],
         "deadlines": [card(s, matches.get(s.id), s.id in saved) for s in deadlines[:6]],
-        "recent": [card(s, matches.get(s.id), s.id in saved) for s in recent],
+        "recent": [card(s, matches.get(s.id), s.id in saved) for s in recent if not outside_area(s.criteria, facts)],
         "matchCounts": counts, "savedCount": len(saved),
         "applications": {st: sum(1 for a in apps if a.status.value == st) for st in {a.status.value for a in apps}},
     }

@@ -91,3 +91,11 @@ def test_course_families():
     assert course_matches("BS Civil Engineering", "Engineering")
     assert not course_matches("BS Nursing", "Engineering")
     assert not course_matches("BS Mechanical Engineering", "Civil Engineering")
+
+
+def test_stated_town_rules_out_other_places_even_with_ai_province():
+    from app.services.matching import outside_area
+    cs = [crit(K.PROVINCE, "Laguna", prov=P.AI_INTERPRETED), crit(K.MUNICIPALITY, "Pagsanjan")]
+    bicol = StudentFacts(region="V", province="Albay", municipality="Legazpi")
+    assert evaluate(bicol, cs, scholarship_verified=False).result == R.NOT_QUALIFIED
+    assert outside_area(cs, bicol) and not outside_area([crit(K.REGION, "V")], bicol) and not outside_area([], bicol)
