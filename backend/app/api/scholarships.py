@@ -21,7 +21,7 @@ from ..services.matching import course_matches, facts_from_user, outside_area
 from ..services.pipeline import (
     COMMON_SEARCHES, TOWN_SEARCH, match_one, name_source, name_status, request_name_search, request_town_search, town_name, town_source, town_status, visible_filter,
 )
-from ..services.retrieval import bm25, doc_text
+from ..services.retrieval import bm25, doc_text, toks
 
 router = APIRouter(tags=["scholarships"])
 FULL = (selectinload(Scholarship.criteria), selectinload(Scholarship.benefits), selectinload(Scholarship.periods),
@@ -99,7 +99,7 @@ def list_scholarships(
     if eligible_only and user:
         items = [s for s in items if (m := matches.get(s.id)) and m.result in (MatchResult.QUALIFIED, MatchResult.LIKELY_QUALIFIED)]
     scores = {}
-    if q:
+    if q and toks(q):  # a query of only filler words ("scholarship") filters nothing instead of everything
         sc = bm25(q, [doc_text(s) for s in items])
         scores = {s.id: v for s, v in zip(items, sc)}
         items = [s for s in items if scores[s.id] > 0]

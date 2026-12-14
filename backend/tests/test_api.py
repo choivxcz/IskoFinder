@@ -260,3 +260,12 @@ def test_logout_revokes_the_token(client):
     client.post("/api/auth/logout", headers=h)
     client.cookies.clear()
     assert client.get("/api/auth/me", headers=h).status_code == 401  # a copied token is dead after logout
+
+
+def test_filler_word_search_is_not_empty(client, db):
+    from app.services import pipeline
+    from tests.test_pipeline import item
+    pipeline.ingest(db, item("complete"), None, None)
+    db.commit()
+    total = client.get("/api/scholarships").json()["total"]
+    assert total >= 1 and client.get("/api/scholarships", params={"q": "scholarship"}).json()["total"] == total
