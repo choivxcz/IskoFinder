@@ -149,3 +149,68 @@ def test_closed_announcement_is_not_stored(db):
                              source(db), None)
     assert (out, s) == ("SKIPPED", None)
     assert db.scalar(select(func.count()).select_from(Scholarship)) == 0
+
+
+def test_search_lead_hidden_until_approved(db):
+    text = ("Web search summary (unverified; not the page itself):\nThe Municipality of Pagsanjan is now accepting "
+            "applications for its scholarship program for college students until December 30, 2099.")
+    out, s = pipeline.ingest(db, FetchedItem(url="https://www.facebook.com/x/posts/1", title="facebook.com", text=text,
+                                             lead=True), source(db), None)
+    assert out == "CREATED" and s.is_lead and s.status == S.UNVERIFIED
+    visible = lambda: db.scalar(select(func.count()).select_from(Scholarship).where(*pipeline.visible_filter()))
+    assert visible() == 0
+    s.verification_status = V.VERIFIED
+    pipeline.refresh_status(db, s)
+    assert visible() == 1 and s.status != S.UNVERIFIED
+
+
+def test_town_searches_created_once_per_town(db):
+    student(db)
+    pipeline.sync_town_searches(db)
+    pipeline.sync_town_searches(db)
+    srcs = db.scalars(select(Source).where(Source.kind == SourceKind.WEB_SEARCH)).all()
+    assert len(srcs) == 1 and srcs[0].name == "Town search: Santa Cruz, Laguna" and "Santa Cruz Laguna scholarship program" in srcs[0].url
+
+
+def test_town_search_reuses_saved_results_until_they_expire(db):
+    first = pipeline.request_town_search(db, "pagsanjan", "Laguna")
+    assert first["state"] == "searching" and first["town"] == "Pagsanjan"
+    src = pipeline.town_source(db, "Pagsanjan", "Laguna", create=False)
+    # what the scheduler + a successful run leave behind: one open scholarship found by this search
+    long_ago = utcnow() - timedelta(days=30)
+    src.next_scan_at, src.last_scan_at, src.last_success_at = utcnow() + timedelta(days=365), long_ago, long_ago
+    _, s = pipeline.ingest(db, item("complete"), src, None)
+    db.commit()
+    again = pipeline.request_town_search(db, "Pagsanjan", "Laguna")
+    assert again["state"] == "cached" and again["found"] == 1 and src.next_scan_at > utcnow()  # no new AI search
+    s.status = S.CLOSED  # deadline passed -> nothing saved is still useful -> search Google again
+    db.commit()
+    assert pipeline.request_town_search(db, "Pagsanjan", "Laguna")["state"] == "searching"
+
+
+def test_interrupted_job_is_closed_and_requeued(db):
+    from app.models import DiscoveryJob
+    from app.services.scheduler import recover_interrupted_jobs
+
+    src = source(db, next_scan_at=utcnow() + timedelta(days=365))
+    db.add(DiscoveryJob(source_id=src.id, trigger="SCHEDULED", status=JobStatus.RUNNING, log=[]))
+    db.commit()
+    assert recover_interrupted_jobs() == 1
+    db.expire_all()
+    assert db.scalar(select(DiscoveryJob)).status == JobStatus.FAILED and src.next_scan_at <= utcnow()
+
+
+def test_failed_announcement_is_retried(db, monkeypatch):
+    from app.services.llm import LLMError
+
+    class Broken:
+        model = "x"
+
+        def parse(self, **kw):
+            raise LLMError("timeout")
+
+    src = source(db)
+    monkeypatch.setattr(pipeline, "get_llm", lambda: Broken())
+    assert pipeline.ingest(db, item("complete"), src, None)[0] == "FAILED"
+    monkeypatch.setattr(pipeline, "get_llm", lambda: None)
+    assert pipeline.ingest(db, item("complete"), src, None)[0] == "CREATED"

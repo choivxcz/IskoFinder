@@ -2,7 +2,7 @@ import os
 import tempfile
 
 _tmp = tempfile.mkdtemp()
-os.environ.update(DATABASE_URL=f"sqlite:///{_tmp}/test.db", SCHEDULER_ENABLED="false", ANTHROPIC_API_KEY="", GEMINI_API_KEY="",
+os.environ.update(DATABASE_URL=f"sqlite:///{_tmp}/test.db", SCHEDULER_ENABLED="false", ANTHROPIC_API_KEY="", GEMINI_API_KEY="", TAVILY_API_KEY="",
                   ENV="development", EXPO_PUSH_ENABLED="false")
 
 import pytest  # noqa: E402

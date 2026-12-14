@@ -32,7 +32,7 @@ def card(s: Scholarship, m: StudentMatch | None = None, saved: bool = False) -> 
         "locations": geo or (["Nationwide"] if s.scope == "NATIONAL" else ["No location limit stated"]),
         "levels": [c.value for c in s.criteria if c.kind.value == "EDUCATION_LEVEL"],
         "benefits": _benefit_tags(s), "monthlyAllowance": monthly, "slots": s.slots,
-        "isFullyFunded": s.is_fully_funded, "completeness": s.completeness, "isDemo": s.is_demo,
+        "isFullyFunded": s.is_fully_funded, "completeness": s.completeness, "isDemo": s.is_demo, "isLead": s.is_lead,
         "discoveredAt": _d(s.created_at), "match": match_out(m), "saved": saved,
     }
 

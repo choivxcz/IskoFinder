@@ -26,12 +26,20 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3-flash-preview"  # shortcut: preview names get retired; update when Google renames it
     gemini_for_assistant: bool = False
+    gemini_thinking: str = "low"  # Gemini 3 defaults to "high", which made each extraction take minutes
+    # Web search for WEB_SEARCH/town sources. Free plan: 1,000 credits a month, no card (app.tavily.com). When set it is
+    # used instead of the AI provider's own search; the AI provider still reads the results.
+    tavily_api_key: str = ""
 
     # Discovery
     scheduler_enabled: bool = True
     scheduler_tick_seconds: int = 60
     http_user_agent: str = "IskolarFinderBot/1.0 (+scholarship discovery; respects robots.txt)"
     max_pages_per_source: int = 15
+    # Auto-create one daily web search per student town ("Pagsanjan Laguna scholarship ..."). Needs an AI key with search.
+    town_search_enabled: bool = True
+    town_search_limit: int = 20  # max towns with a saved search; keeps a free search quota from running out
+    town_search_retry_days: int = 7  # a town whose saved results all expired is searched again after this many days
     facebook_graph_token: str = ""  # Page Public Content Access requires Meta app review
     facebook_graph_version: str = "v21.0"
 

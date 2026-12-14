@@ -16,7 +16,9 @@ How it works, the main design decisions and their limits are in [docs/ARCHITECTU
 - **The demo dataset is synthetic.** `python -m app.seed --demo` loads 13 made-up announcements from fictional providers with `.example` links, used for development and the automated tests. Every record from it is flagged `isDemo` and shows a "Demo data" badge in both apps. `--demo` refuses to run unless `ENV=development`.
 - **The real sources are registered but switched off.** `app.seed` registers CHED, DOST-SEI, UniFAST and OWWA web pages, two web-search queries and a DOST-SEI Facebook Page. All start disabled, so an admin can review them before scans begin.
 - **Facebook works only with Meta approval.** The Facebook source uses the official Graph API. It needs a token from a Meta app with *Page Public Content Access* approved. Without one, scans report "unavailable" and never scrape. Staff can paste a post through **Admin › Sources › Submit an announcement**.
-- **Without an Anthropic API key**, extraction falls back to a rule-based extractor, web-search sources report "unavailable", and the assistant returns ranked database records instead of written answers. Each of these modes is shown to the user.
+- **Free option:** set `GEMINI_API_KEY` (and leave `ANTHROPIC_API_KEY` empty) to extract with Google Gemini. Web-search sources need Anthropic, and the assistant stays off Gemini unless `GEMINI_FOR_ASSISTANT=true`.
+- **Town searches and search leads:** a signed-in user can search a town on Discover. The first request for a town runs one AI web search; its results are saved and shown to everyone after that, until their deadlines pass. Google is asked again only when all of them have expired (and at most every `TOWN_SEARCH_RETRY_DAYS`). Students' own towns are searched the same way automatically. Only the town is stored, never who searched. Facebook and other social sites are never opened: for a Facebook post only the search engine's summary is used, and the record becomes a "Search lead" that students cannot see until staff check the link and approve it. `TOWN_SEARCH_LIMIT` caps how many towns are searched; `TOWN_SEARCH_ENABLED=false` turns it off.
+- **Without any AI key**, extraction falls back to a rule-based extractor, web-search sources report "unavailable", and the assistant returns ranked database records instead of written answers. Each of these modes is shown to the user.
 
 ## Credentials
 
@@ -42,7 +44,7 @@ cp .env.example .env                              # ENV=development works withou
 alembic upgrade head
 python -m app.seed --demo                         # or set ADMIN_EMAIL/ADMIN_PASSWORD and omit --demo
 uvicorn app.main:app --reload
-pytest                                            # 77 tests, including the 10 synthetic scenarios
+pytest                                            # 85 tests, including the synthetic scenarios (never call a real AI)
 ```
 
 API docs are served at http://localhost:8000/api/docs.

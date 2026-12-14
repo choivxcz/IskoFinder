@@ -2,6 +2,7 @@
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -12,12 +13,14 @@ from ..models import (
 )
 from ..ph_geo import REGIONS, canonical_province, region_of
 from ..schemas import ChatIn
-from ..security import optional_user, rate_limit
+from ..security import current_user, optional_user, rate_limit
 from ..serializers import card, detail
 from ..services import assistant, graph
 from ..services.assistant import STATUS_RANK, TIER
 from ..services.matching import course_matches
-from ..services.pipeline import match_one, visible_filter
+from ..services.pipeline import (
+    TOWN_SEARCH, match_one, request_town_search, town_name, town_source, town_status, visible_filter,
+)
 from ..services.retrieval import bm25, doc_text
 
 router = APIRouter(tags=["scholarships"])
@@ -31,6 +34,7 @@ def list_scholarships(
     status: list[S] = Query(default=[]),
     region: str | None = None,
     province: str | None = None,
+    municipality: str | None = Query(None, max_length=60),
     level: str | None = None,
     course: str | None = Query(None, max_length=120),
     benefit: list[BenefitKind] = Query(default=[]),
@@ -75,6 +79,11 @@ def list_scholarships(
         return bool(reg) and any(c.kind == K.REGION and c.value == reg for c in geo) and scope != "nearby"
 
     items = [s for s in items if geo_ok(s)]
+    if municipality:  # what that town's web search saved, plus programs limited to the town or its province
+        town, key = town_name(municipality).lower(), f"{town_name(municipality)}|{prov}"
+        items = [s for s in items if (s.source and (s.source.config or {}).get(TOWN_SEARCH) == key)
+                 or any(c.kind == K.MUNICIPALITY and town in c.value.lower() for c in s.criteria)
+                 or (prov and any(c.kind == K.PROVINCE and c.value == prov for c in s.criteria))]
     if level:
         items = [s for s in items if not any(c.kind == K.EDUCATION_LEVEL for c in s.criteria)
                  or any(c.kind == K.EDUCATION_LEVEL and c.value == level for c in s.criteria)]
@@ -158,6 +167,32 @@ def featured(user: User | None = Depends(optional_user), db: Session = Depends(g
                        .options(*FULL)).all()
     items = sorted(items, key=lambda s: (s.verification_status.value != "VERIFIED", -s.completeness, STATUS_RANK.get(s.status, 9)))[:6]
     return {"items": [card(s) for s in items]}
+
+
+class TownIn(BaseModel):
+    municipality: str = Field(min_length=2, max_length=60, pattern=r"^[A-Za-z\u00C0-\u00FF\u00D1\u00F1 .'()-]+$")
+    province: str = Field(max_length=80)
+
+
+def _province(name: str) -> str:
+    p = canonical_province(name)
+    if not p:
+        raise HTTPException(422, "Unknown province")
+    return p
+
+
+@router.get("/town-search")
+def town_search_status(municipality: str = Query(..., max_length=60), province: str = Query(..., max_length=80),
+                       db: Session = Depends(get_db)):
+    """Poll a town's search without starting one."""
+    src = town_source(db, municipality, _province(province), create=False)
+    return town_status(db, src) if src else {"state": "new", "town": town_name(municipality), "province": province, "found": 0}
+
+
+@router.post("/town-search", dependencies=[rate_limit("town-search", 10, 3600)])
+def start_town_search(body: TownIn, _: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Signed-in users only: the first request for a town spends one AI web search; everyone after reuses its results."""
+    return request_town_search(db, body.municipality, _province(body.province))
 
 
 @router.get("/reference/geo")

@@ -36,6 +36,7 @@ class FetchedItem:
     title: str | None
     text: str
     published_at: date | None = None
+    lead: bool = False  # text is a search-engine summary, not the page itself
 
 
 def _assert_public(url: str) -> None:
@@ -83,7 +84,9 @@ def fetch(url: str, client: httpx.Client) -> httpx.Response:
             body += chunk
             if len(body) > MAX_BYTES:
                 raise ValueError(f"Response too large: {url}")
-    return httpx.Response(r.status_code, headers=r.headers, content=body, request=r.request)
+    # iter_bytes() already decompressed the body; drop the encoding headers or httpx would decompress it twice.
+    headers = {k: v for k, v in r.headers.items() if k.lower() not in ("content-encoding", "content-length")}
+    return httpx.Response(r.status_code, headers=headers, content=body, request=r.request)
 
 
 def html_to_text(html: str) -> tuple[str | None, str, list[tuple[str, str]]]:
@@ -157,21 +160,53 @@ def webpage(source: Source, client: httpx.Client) -> list[FetchedItem]:
     return items
 
 
+# Sites whose terms forbid automated collection: never fetched, only their search-result summary is used.
+NO_FETCH = re.compile(r"(^|\.)(facebook\.com|fb\.com|fb\.watch|instagram\.com|tiktok\.com|x\.com|twitter\.com)$", re.I)
+
+
+def tavily_search(query: str, max_results: int, client: httpx.Client) -> list[tuple[str, str, str]]:
+    """Tavily search API: (url, title, snippet). Advanced depth (2 credits) returns the passages that match the query,
+    which is what carries the who/what/when/where for results we may not open (Facebook posts)."""
+    r = client.post("https://api.tavily.com/search", timeout=60,
+                    headers={"Authorization": f"Bearer {get_settings().tavily_api_key}"},
+                    json={"query": query, "search_depth": "advanced", "chunks_per_source": 3,
+                          "max_results": max_results, "time_range": "year"})
+    if r.status_code in (401, 403):
+        raise ConnectorUnavailable("Tavily rejected the API key (TAVILY_API_KEY)")
+    if r.status_code in (429, 432, 433):
+        raise ConnectorUnavailable("Tavily monthly credits or rate limit reached; retry later")
+    r.raise_for_status()
+    return [(x["url"], x.get("title") or "", (x.get("content") or "").strip())
+            for x in r.json().get("results", []) if x.get("url")]
+
+
 def web_search(source: Source, client: httpx.Client) -> list[FetchedItem]:
+    query = source.url or "scholarship Philippines now accepting applications"
+    n = int(source.config.get("max_results", 8))
     llm = get_llm()
-    if not llm:
-        raise ConnectorUnavailable("Web search needs ANTHROPIC_API_KEY (uses Claude's web search tool)")
     try:
-        results = llm.web_search(source.url or "scholarship Philippines now accepting applications",
-                                 max_results=int(source.config.get("max_results", 8)))
+        if get_settings().tavily_api_key:
+            results = tavily_search(query, n, client)
+        elif llm:
+            results = llm.web_search(query, max_results=n)
+        else:
+            raise ConnectorUnavailable("Web search needs TAVILY_API_KEY (free plan) or ANTHROPIC_API_KEY")
     except LLMError as e:
         raise ConnectorUnavailable(str(e)) from e
     items = []
-    for url, _title in results:
+    for url, title, snippet in results:
+        lead = FetchedItem(url=url, title=title or None, lead=True,
+                           text=f"Web search summary (unverified; not the page itself):\n{snippet}")
+        if NO_FETCH.search(urlsplit(url).hostname or ""):
+            if snippet:
+                items.append(lead)
+            continue
         try:
             items.append(_page_item(url, client))
-        except Exception as ex:
-            log.info("search result skipped %s: %s", url, ex)
+        except Exception as ex:  # blocked, robots.txt, gone: fall back to the summary when there is one
+            log.info("search result not fetched %s: %s", url, ex)
+            if snippet:
+                items.append(lead)
     return items
 
 

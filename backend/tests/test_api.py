@@ -207,3 +207,9 @@ def test_login_accepts_reserved_domain_accounts(client, db):
     db.commit()
     r = client.post("/api/auth/login", json={"email": "student@demo.iskolarfinder.local", "password": "demo-student-pass"})
     assert r.status_code == 200, r.text
+
+
+def test_town_search_needs_sign_in_and_valid_province(client):
+    assert client.get("/api/town-search", params={"municipality": "Pagsanjan", "province": "Laguna"}).json()["state"] == "new"
+    assert client.post("/api/town-search", json={"municipality": "Pagsanjan", "province": "Laguna"}).status_code == 401
+    assert client.get("/api/town-search", params={"municipality": "Pagsanjan", "province": "Atlantis"}).status_code == 422

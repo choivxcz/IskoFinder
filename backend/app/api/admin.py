@@ -190,7 +190,7 @@ def admin_list(verification: V | None = None, q: str | None = None, conflicts_on
     return {"items": [{"id": s.id, "title": s.title, "provider": s.provider.name if s.provider else None, "status": s.status.value,
                        "verification": s.verification_status.value, "completeness": s.completeness, "conflicts": s.conflicts,
                        "closesOn": s.current_period.closes_on.isoformat() if s.current_period and s.current_period.closes_on else None,
-                       "source": s.source.name if s.source else None, "isDemo": s.is_demo,
+                       "source": s.source.name if s.source else None, "isDemo": s.is_demo, "isLead": s.is_lead,
                        "createdAt": s.created_at.isoformat()} for s in rows]}
 
 

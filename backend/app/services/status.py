@@ -19,9 +19,12 @@ def classify(
     conflicts: list[str] | None = None,
     override: S | None = None,
     published_on: date | None = None,
+    lead: bool = False,
 ) -> tuple[S, str]:
     if override:
         return override, "Set by a verification officer"
+    if lead:
+        return S.UNVERIFIED, "Found only in a web search summary; open the source link to confirm the details"
     if conflicts:
         return S.UNVERIFIED, "Conflicting information needs verification: " + "; ".join(conflicts)
     if is_renewal_only:

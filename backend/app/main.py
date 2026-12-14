@@ -52,6 +52,6 @@ def health():
     """Reports which integrations are actually configured, so nothing is claimed that isn't wired up."""
     llm = get_llm()
     return {"ok": True, "ai": {"configured": llm is not None, "provider": llm and llm.name, "model": llm and llm.model},
-            "integrations": {"facebookGraph": bool(settings.facebook_graph_token), "webSearch": bool(llm and llm.name == "anthropic"),
+            "integrations": {"facebookGraph": bool(settings.facebook_graph_token), "webSearch": bool(settings.tavily_api_key) or llm is not None,
                              "email": bool(settings.smtp_host), "expoPush": settings.expo_push_enabled},
             "scheduler": settings.scheduler_enabled}

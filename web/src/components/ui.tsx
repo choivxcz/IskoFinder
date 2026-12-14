@@ -114,6 +114,10 @@ export function ErrorNote({ error, onRetry }: { error: { message: string } | nul
   );
 }
 
+export function LeadBadge() {
+  return <Badge tone="amber" title="Built only from a web search summary (e.g. a Facebook post seen through Google). Open the source link and confirm every detail before approving.">Search lead: check source</Badge>;
+}
+
 export function DemoBadge() {
   return <Badge tone="gray" title="Synthetic record used for development and demos. Not a real scholarship." className="border border-dashed border-line-2 bg-white">Demo data</Badge>;
 }

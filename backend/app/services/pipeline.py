@@ -7,15 +7,16 @@ import logging
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..models import (
     AnnouncementExtraction, AnnouncementState as AS, ApplicationPeriod, Benefit, BenefitKind, CriterionKind as K,
     DiscoveredAnnouncement, DiscoveryJob, EduLevel, EligibilityCriterion, JobStatus, MatchResult, Provenance,
-    Provider, ProviderType, Requirement, SavedScholarship, Scholarship, ScholarshipStatus as S, Source,
+    Provider, ProviderType, Requirement, SavedScholarship, Scholarship, ScholarshipStatus as S, Source, SourceKind,
     StatusHistory, StudentMatch, StudentProfile, User, Verification, VerificationStatus as V, utcnow,
 )
+from ..config import get_settings
 from ..ph_geo import norm
 from . import status as status_engine
 from .connectors import ConnectorUnavailable, FetchedItem, fetch_source
@@ -36,7 +37,8 @@ def content_hash(url: str | None, text: str) -> str:
 def visible_filter():
     """Records students may see: not rejected/flagged, not archived, not merged into another record."""
     return (Scholarship.verification_status.in_([V.VERIFIED, V.PENDING]), Scholarship.archived_at.is_(None),
-            Scholarship.duplicate_of_id.is_(None))
+            Scholarship.duplicate_of_id.is_(None),
+            or_(Scholarship.is_lead.is_(False), Scholarship.verification_status == V.VERIFIED))
 
 
 # ---------------- status ----------------
@@ -48,6 +50,7 @@ def refresh_status(db: Session, s: Scholarship, *, today: date | None = None, ac
         is_renewal_only=s.is_renewal_only, accepting_explicit=s.field_provenance.get("_accepting_now") is True,
         program_ongoing=s.field_provenance.get("_program_ongoing") is True, conflicts=s.conflicts,
         override=s.status_override, published_on=s.announcement_published_at,
+        lead=s.is_lead and s.verification_status != V.VERIFIED,
     )
     changed = new != s.status
     if changed:
@@ -289,7 +292,8 @@ def students(db: Session):
 
 
 def rematch_scholarship(db: Session, s: Scholarship, *, notify_new: bool = True) -> None:
-    visible = s.verification_status in (V.VERIFIED, V.PENDING) and not s.archived_at and not s.duplicate_of_id
+    visible = (s.verification_status in (V.VERIFIED, V.PENDING) and not s.archived_at and not s.duplicate_of_id
+               and (not s.is_lead or s.verification_status == V.VERIFIED))
     for u in students(db):
         if visible:
             match_one(db, u, s, notify_new=notify_new)
@@ -307,8 +311,12 @@ def ingest(db: Session, item: FetchedItem, source: Source | None, job: Discovery
            is_demo: bool = False) -> tuple[str, Scholarship | None]:
     """Process one fetched item. Returns (outcome, scholarship). Outcomes: SEEN, NOT_SCHOLARSHIP, SKIPPED, CREATED, UPDATED, FAILED."""
     h = content_hash(item.url, item.text)
-    if db.scalar(select(DiscoveredAnnouncement.id).where(DiscoveredAnnouncement.content_hash == h)):
+    old = db.scalar(select(DiscoveredAnnouncement).where(DiscoveredAnnouncement.content_hash == h))
+    if old and old.state != AS.FAILED:
         return "SEEN", None
+    if old:  # the AI failed on it last time (quota, timeout): try again instead of skipping it forever
+        db.delete(old)
+        db.flush()
     ann = DiscoveredAnnouncement(source=source, job_id=job.id if job else None, url=item.url, title=item.title,
                                  content_text=item.text, content_hash=h, published_at=item.published_at)
     db.add(ann)
@@ -341,6 +349,11 @@ def ingest(db: Session, item: FetchedItem, source: Source | None, job: Discovery
         ann.state, ann.classification_reason = AS.SKIPPED, f"Not an opening: {why}"
         return "SKIPPED", None
     s, created = upsert_scholarship(db, ex, pm, ann, source, is_demo=is_demo)
+    if created and item.lead:  # never let a search snippet taint a record built from a real page
+        s.is_lead = True
+        if s.verification_status == V.VERIFIED:
+            s.verification_status = V.PENDING
+        refresh_status(db, s)
     ann.state = AS.EXTRACTED if created else AS.DUPLICATE
     ann.classification_reason = ex.classification_reason
     rematch_scholarship(db, s)
@@ -401,8 +414,95 @@ def run_source(db: Session, source_id: int, trigger: str = "SCHEDULED") -> Disco
     return job
 
 
+TOWN_SEARCH = "town_search"
+TOWN_INTERVAL = 365 * 24 * 60  # town searches never repeat on a timer; town_due() decides when Google is asked again
+
+
+def town_name(municipality: str) -> str:
+    return " ".join(municipality.split()).title()
+
+
+def town_source(db: Session, municipality: str, province: str, *, create: bool = True) -> Source | None:
+    """The WEB_SEARCH source for one town. Only the town is stored, never who asked for it.
+    Returns None when the town-search cap is reached (protects a free search quota)."""
+    key = f"{town_name(municipality)}|{province}"
+    towns = [s for s in db.scalars(select(Source).where(Source.kind == SourceKind.WEB_SEARCH, Source.deleted_at.is_(None)))
+             if (s.config or {}).get(TOWN_SEARCH)]
+    src = next((s for s in towns if s.config[TOWN_SEARCH] == key), None)
+    if src or not create or len(towns) >= get_settings().town_search_limit:
+        return src
+    y = date.today().year
+    src = Source(name=f"Town search: {town_name(municipality)}, {province}", kind=SourceKind.WEB_SEARCH,
+                 category=ProviderType.LGU, url=f"{town_name(municipality)} {province} scholarship program application {y}",
+                 config={TOWN_SEARCH: key, "max_results": 6}, interval_minutes=TOWN_INTERVAL)
+    db.add(src)
+    db.flush()
+    return src
+
+
+def town_found(db: Session, src: Source) -> int:
+    """Scholarships this town search found that are still worth showing (deadline not passed)."""
+    return db.scalar(select(func.count()).select_from(Scholarship).where(
+        Scholarship.source_id == src.id, Scholarship.archived_at.is_(None), Scholarship.duplicate_of_id.is_(None),
+        Scholarship.status.not_in([S.CLOSED, S.SUSPENDED]))) or 0
+
+
+def town_due(db: Session, src: Source) -> bool:
+    """Ask Google again only when the saved results have all expired (or a failed search can be retried)."""
+    now = utcnow()
+    if not src.last_scan_at:
+        return True
+    if not src.last_success_at:  # last try failed (quota, network): retry after a day
+        return src.last_scan_at < now - timedelta(days=1)
+    return not town_found(db, src) and src.last_success_at < now - timedelta(days=get_settings().town_search_retry_days)
+
+
+def town_state(db: Session, src: Source) -> str:
+    running = db.scalar(select(DiscoveryJob.id).where(DiscoveryJob.source_id == src.id, DiscoveryJob.status == JobStatus.RUNNING))
+    if running or (src.enabled and (src.next_scan_at is None or src.next_scan_at <= utcnow())):
+        return "searching"
+    return "cached" if src.last_success_at else ("failed" if src.last_scan_at else "searching")
+
+
+def request_town_search(db: Session, municipality: str, province: str) -> dict:
+    """First request for a town queues one AI web search; later ones reuse what it saved until those deadlines pass."""
+    src = town_source(db, municipality, province)
+    if not src:
+        return {"state": "unavailable", "town": town_name(municipality), "province": province}
+    if town_state(db, src) != "searching" and town_due(db, src):
+        src.enabled, src.next_scan_at = True, utcnow()  # the scheduler picks it up within a minute
+    db.commit()
+    return town_status(db, src)
+
+
+def town_status(db: Session, src: Source) -> dict:
+    return {"state": town_state(db, src), "town": src.config[TOWN_SEARCH].split("|")[0], "province": src.config[TOWN_SEARCH].split("|")[1],
+            "found": town_found(db, src), "lastSearchedAt": src.last_success_at.isoformat() if src.last_success_at else None,
+            "error": src.last_error if not src.last_success_at else None}
+
+
+def sync_town_searches(db: Session) -> int:
+    """Daily: make sure every student's town has a search, and re-queue only towns whose saved results expired."""
+    if not get_settings().town_search_enabled:
+        return 0
+    towns = db.execute(select(StudentProfile.municipality, StudentProfile.province).where(
+        StudentProfile.municipality.is_not(None), StudentProfile.province.is_not(None))).all()
+    queued = 0
+    for mun, prov in sorted(set(towns)):
+        src = town_source(db, mun, prov)
+        if not src:
+            break  # shortcut: cap reached, remaining towns wait; raise TOWN_SEARCH_LIMIT with a paid quota
+        src.interval_minutes = TOWN_INTERVAL
+        if src.enabled and town_state(db, src) != "searching" and town_due(db, src):
+            src.next_scan_at = utcnow()
+            queued += 1
+    db.commit()
+    return queued
+
+
 def daily_maintenance(db: Session, today: date | None = None) -> dict:
     """Recompute time-dependent statuses, notify status changes and upcoming deadlines."""
+    sync_town_searches(db)
     today = today or date.today()
     changed = 0
     for s in db.scalars(select(Scholarship).where(*visible_filter()).options(selectinload(Scholarship.periods))):

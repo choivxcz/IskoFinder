@@ -1,11 +1,11 @@
 "use client";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Loader2, MapPin, Search, SearchX, SlidersHorizontal, X } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { CardSkeleton, ScholarshipCard } from "@/components/scholarship";
 import { Button, Empty, ErrorNote, Input, Select } from "@/components/ui";
-import { useApi } from "@/lib/api";
+import { api, useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { BENEFIT, LEVEL, STATUS } from "@/lib/format";
 import { gsap, lenis, useGSAP } from "@/lib/motion";
@@ -109,6 +109,9 @@ function Discover() {
         <Button type="submit" size="lg" className="h-12">Search</Button>
       </form>
 
+      <TownSearch provinces={geo?.regions.flatMap((r) => r.provinces).sort() ?? []} signedIn={!!user}
+        onPick={(municipality, province) => update({ municipality, province, region: null, scope: null })} onDone={reload} />
+
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[260px_1fr]">
         <aside className="hidden lg:block" aria-label="Filters"><div className="sticky top-24">{filters}</div></aside>
         <div className="min-w-0">
@@ -126,7 +129,9 @@ function Discover() {
             </div>
           </div>
           {error ? <ErrorNote error={error} onRetry={reload} /> : !data ? <Grid loading /> : data.items.length === 0 ? (
-            <Empty icon={<SearchX className="size-6" />} title="Nothing matches those filters">Try a broader search or remove a filter. New scholarships are added as we find them.</Empty>
+            sp.get("municipality")
+              ? <Empty icon={<MapPin className="size-6" />} title={`No scholarships saved for ${sp.get("municipality")} yet`}>Results from Facebook posts appear after our team checks them against the original post. Remove the town to see province and nationwide programs.</Empty>
+              : <Empty icon={<SearchX className="size-6" />} title="Nothing matches those filters">Try a broader search or remove a filter. New scholarships are added as we find them.</Empty>
           ) : <Grid items={data.items} stale={loading} />}
           {data && pages > 1 && (
             <nav aria-label="Pages" className="mt-8 flex items-center justify-center gap-2">
@@ -152,6 +157,69 @@ function Discover() {
         </div>
       )}
     </>
+  );
+}
+
+type TownStatus = { state: "new" | "searching" | "cached" | "failed" | "unavailable"; town: string; province: string; found: number; lastSearchedAt: string | null; error?: string | null };
+
+/** Town search: the first person to ask for a town spends one AI web search; everyone after sees the saved results. */
+function TownSearch({ provinces, signedIn, onPick, onDone }: { provinces: string[]; signedIn: boolean; onPick: (m: string, p: string) => void; onDone: () => void }) {
+  const sp = useSearchParams();
+  const router = useRouter();
+  const mun = sp.get("municipality") ?? "";
+  const prov = sp.get("province") ?? "";
+  const [town, setTown] = useState(mun);
+  const [province, setProvince] = useState(prov);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const { data: st, reload: poll } = useApi<TownStatus>(mun && prov ? `/town-search?municipality=${encodeURIComponent(mun)}&province=${encodeURIComponent(prov)}` : null);
+  const searching = st?.state === "searching";
+  const wasSearching = useRef(false);
+  useEffect(() => {
+    if (wasSearching.current && !searching) onDone(); // search finished: show what it saved
+    wasSearching.current = searching;
+    if (!searching) return;
+    const t = setInterval(poll, 15000);
+    return () => clearInterval(t);
+  }, [searching, poll, onDone]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!signedIn) { router.push("/login?next=/scholarships"); return; }
+    setBusy(true); setErr(null);
+    try {
+      const r = await api<TownStatus>("/town-search", { method: "POST", body: { municipality: town.trim(), province } });
+      if (r.state === "unavailable") setErr("We can't search new towns right now (search limit reached). Showing saved results only.");
+      onPick(town.trim(), province);
+      poll();
+    } catch (x) { setErr(x instanceof Error ? x.message : "Search failed"); } finally { setBusy(false); }
+  }
+
+  const when = st?.lastSearchedAt ? new Date(st.lastSearchedAt).toLocaleDateString("en-PH", { month: "short", day: "numeric" }) : null;
+  return (
+    <section aria-label="Scholarships in your town" className="mb-8 rounded-2xl border border-line bg-white p-4 sm:p-5">
+      <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <label className="flex-1 text-sm font-semibold text-ink-2">Town or city
+          <Input value={town} onChange={(e) => setTown(e.target.value)} placeholder="e.g. Pagsanjan" required minLength={2} maxLength={60} className="mt-1.5" />
+        </label>
+        <label className="text-sm font-semibold text-ink-2 sm:w-56">Province
+          <Select value={province} onChange={(e) => setProvince(e.target.value)} required className="mt-1.5">
+            <option value="">Choose…</option>
+            {provinces.map((p) => <option key={p}>{p}</option>)}
+          </Select>
+        </label>
+        <Button type="submit" disabled={busy || searching} className="sm:h-11"><MapPin className="size-4" />{signedIn ? "Find town scholarships" : "Sign in to search a town"}</Button>
+      </form>
+      {err && <p role="alert" className="mt-2 text-sm text-red-700">{err}</p>}
+      {mun && st && st.town.toLowerCase() === mun.trim().toLowerCase() && (
+        <p aria-live="polite" className="mt-3 flex items-center gap-2 text-sm text-muted">
+          {searching ? <><Loader2 className="size-4 animate-spin text-brand-700" aria-hidden />Searching the web for scholarships in {st.town}. This takes a few minutes; results appear here automatically.</>
+            : st.state === "cached" ? <>Showing what we saved from the web for {st.town}{when ? ` (searched ${when})` : ""}. We search again once these deadlines pass.</>
+            : st.state === "failed" ? <>The web search for {st.town} didn&rsquo;t finish. We&rsquo;ll retry within a day.</>
+            : null}
+        </p>
+      )}
+    </section>
   );
 }
 

@@ -4,7 +4,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { AlertTriangle, Archive, ArrowLeft, Check, Flag, GitMerge, RotateCcw, X } from "lucide-react";
 import { ProvenanceTag, StatusBadge } from "@/components/scholarship";
-import { Badge, Button, Card, DemoBadge, ErrorNote, Field, Input, Select, Skeleton, Textarea } from "@/components/ui";
+import { Badge, Button, Card, DemoBadge, ErrorNote, Field, Input, LeadBadge, Select, Skeleton, Textarea } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { ApiError, api, useApi } from "@/lib/api";
 import { STATUS, fmtDate, timeAgo } from "@/lib/format";
@@ -52,7 +52,7 @@ export default function ReviewRecord() {
       <Link href="/admin/review" className="draw-underline mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-2"><ArrowLeft className="size-4" />Review queue</Link>
       <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
         <div>
-          <div className="mb-2 flex flex-wrap gap-2"><StatusBadge status={s.status} /><Badge tone={s.verification === "VERIFIED" ? "teal" : s.verification === "PENDING" ? "amber" : "red"}>{s.verification}</Badge>{s.isDemo && <DemoBadge />}</div>
+          <div className="mb-2 flex flex-wrap gap-2"><StatusBadge status={s.status} /><Badge tone={s.verification === "VERIFIED" ? "teal" : s.verification === "PENDING" ? "amber" : "red"}>{s.verification}</Badge>{s.isDemo && <DemoBadge />}{s.isLead && <LeadBadge />}</div>
           <h1 className="text-[26px] leading-tight font-bold md:text-[32px]">{s.title}</h1>
           <p className="mt-1 text-muted">{s.provider ?? "No provider"} · <span className="tnum">{Math.round(s.completeness * 100)}%</span> complete · <Link href={`/scholarships/${s.id}`} className="draw-underline font-semibold text-brand-700">Public page</Link></p>
         </div>

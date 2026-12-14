@@ -57,8 +57,9 @@ class AnthropicProvider:
             raise LLMError(f"AI output incomplete (stop_reason={resp.stop_reason})")
         return resp.parsed_output
 
-    def web_search(self, query: str, max_results: int = 10) -> list[tuple[str, str]]:
-        """Uses Claude's server-side web search tool; returns (url, title) pairs of results."""
+    def web_search(self, query: str, max_results: int = 10) -> list[tuple[str, str, str]]:
+        """Uses Claude's server-side web search tool; returns (url, title, snippet). Claude's results are encrypted,
+        so snippet is empty and every result must be fetched as a page."""
         a = self._anthropic
         messages: list = [{"role": "user", "content": (
             "Search the public web for current scholarship announcements matching this query and stop "
@@ -85,7 +86,7 @@ class AnthropicProvider:
         for url, title in results:
             if url not in seen:
                 seen.add(url)
-                out.append((url, title))
+                out.append((url, title, ""))
         return out[:max_results]
 
 
@@ -106,7 +107,7 @@ def _inline_refs(schema: dict) -> dict:
 
 
 class GeminiProvider:
-    """Google Gemini over REST (free tier available). No server-side web search here, so WEB_SEARCH sources stay idle."""
+    """Google Gemini over REST (free tier available), with Google Search grounding for web search."""
     name = "gemini"
     URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
@@ -114,22 +115,12 @@ class GeminiProvider:
         self.api_key, self.model = api_key, model
 
     def parse(self, *, system: str, user: str, schema: type[T], max_tokens: int = 16000) -> T:
-        import httpx
-
         body = {"systemInstruction": {"parts": [{"text": system}]},
                 "contents": [{"role": "user", "parts": [{"text": user}]}],
-                "generationConfig": {"maxOutputTokens": max_tokens, "responseFormat": {"text": {
+                "generationConfig": {"maxOutputTokens": max_tokens, "thinkingConfig": {"thinkingLevel": get_settings().gemini_thinking},
+                                     "responseFormat": {"text": {
                     "mimeType": "APPLICATION_JSON", "schema": _inline_refs(schema.model_json_schema())}}}}
-        try:
-            r = httpx.post(self.URL.format(model=self.model), json=body, timeout=180,
-                           headers={"x-goog-api-key": self.api_key})  # header, so the key never lands in URL logs
-        except httpx.HTTPError as e:
-            raise LLMError("Could not reach AI provider") from e
-        if r.status_code == 429:
-            raise LLMError("AI provider rate limit reached; retry later")
-        if r.status_code >= 400:
-            raise LLMError(f"AI provider error {r.status_code}: {r.text[:300]}")
-        data = r.json()
+        data = self._post(body)
         if data.get("promptFeedback", {}).get("blockReason"):
             raise LLMError("AI provider declined this content")
         cand = (data.get("candidates") or [{}])[0]
@@ -141,8 +132,54 @@ class GeminiProvider:
         except ValueError as e:
             raise LLMError("AI output did not match the expected format") from e
 
-    def web_search(self, query: str, max_results: int = 10) -> list[tuple[str, str]]:
-        raise LLMError("Web search sources need ANTHROPIC_API_KEY; Gemini is used for extraction only")
+    def _post(self, body: dict) -> dict:
+        import httpx
+
+        try:
+            r = httpx.post(self.URL.format(model=self.model), json=body, timeout=180,
+                           headers={"x-goog-api-key": self.api_key})  # header, so the key never lands in URL logs
+        except httpx.HTTPError as e:
+            raise LLMError("Could not reach AI provider") from e
+        if r.status_code == 429:
+            raise LLMError("AI provider quota or rate limit reached; retry later")
+        if r.status_code >= 400:
+            raise LLMError(f"AI provider error {r.status_code}: {r.text[:300]}")
+        return r.json()
+
+    def web_search(self, query: str, max_results: int = 10) -> list[tuple[str, str, str]]:
+        """Google Search grounding. Returns (url, title, snippet): snippet is the model's summary sentences that
+        Google attributes to that result, so a result we may not fetch (a Facebook post) still yields who/what/when/where."""
+        import httpx
+
+        prompt = ("Search the web for scholarship or educational assistance announcements that are open now or opening "
+                  f"soon, for: {query}. Include posts on official LGU, school and government Facebook pages. Write one "
+                  "short paragraph per announcement: who offers it, what it is, the application dates or deadline, and "
+                  "where or how to apply. Only state what the sources say; write 'not stated' for anything missing.")
+        data = self._post({"contents": [{"role": "user", "parts": [{"text": prompt}]}], "tools": [{"google_search": {}}]})
+        gm = (data.get("candidates") or [{}])[0].get("groundingMetadata") or {}
+        chunks = gm.get("groundingChunks") or []
+        snippets: dict[int, list[str]] = {}
+        for sup in gm.get("groundingSupports") or []:
+            text = (sup.get("segment") or {}).get("text", "").strip()
+            for i in sup.get("groundingChunkIndices") or []:
+                if text and text not in snippets.setdefault(i, []):
+                    snippets[i].append(text)
+        out, seen = [], set()
+        with httpx.Client(timeout=15) as c:
+            for i, ch in enumerate(chunks):
+                web = ch.get("web") or {}
+                url, title = web.get("uri"), web.get("title") or ""
+                if not url or not snippets.get(i):
+                    continue
+                if "vertexaisearch.cloud.google.com" in url:  # Google's redirect link; read the target without visiting it
+                    try:
+                        url = c.get(url, follow_redirects=False).headers.get("location") or url
+                    except httpx.HTTPError:
+                        pass
+                if url not in seen:
+                    seen.add(url)
+                    out.append((url, title, " ".join(snippets[i])))
+        return out[:max_results]
 
 
 @lru_cache

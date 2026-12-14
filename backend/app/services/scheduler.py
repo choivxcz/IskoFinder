@@ -9,7 +9,7 @@ from sqlalchemy import or_, select
 
 from ..config import get_settings
 from ..db import SessionLocal
-from ..models import Source, SourceKind, utcnow
+from ..models import DiscoveryJob, JobStatus, Source, SourceKind, utcnow
 from .pipeline import daily_maintenance, run_source
 
 log = logging.getLogger(__name__)
@@ -33,6 +33,18 @@ def _run(source_id: int, trigger: str = "SCHEDULED") -> None:
         run_source(db, source_id, trigger)
 
 
+def recover_interrupted_jobs() -> int:
+    """A job still RUNNING when the (single) scheduler starts was cut off by a restart: close it and re-queue its source."""
+    with SessionLocal() as db:
+        jobs = db.scalars(select(DiscoveryJob).where(DiscoveryJob.status == JobStatus.RUNNING)).all()
+        for j in jobs:
+            j.status, j.finished_at, j.error = JobStatus.FAILED, utcnow(), "Interrupted by a server restart; queued again"
+            if (src := db.get(Source, j.source_id)) is not None:
+                src.next_scan_at = utcnow()
+        db.commit()
+        return len(jobs)
+
+
 def _maintenance() -> None:
     with SessionLocal() as db:
         daily_maintenance(db)
@@ -41,6 +53,7 @@ def _maintenance() -> None:
 async def scheduler_loop(stop: asyncio.Event) -> None:
     tick = get_settings().scheduler_tick_seconds
     last_maint: date | None = None
+    await asyncio.to_thread(recover_interrupted_jobs)
     while not stop.is_set():
         try:
             if last_maint != date.today():

@@ -4,12 +4,12 @@ import { useState } from "react";
 import { AlertTriangle, Search } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { StatusBadge } from "@/components/scholarship";
-import { Badge, DemoBadge, Empty, ErrorNote, Input, Skeleton } from "@/components/ui";
+import { Badge, DemoBadge, Empty, ErrorNote, Input, LeadBadge, Skeleton } from "@/components/ui";
 import { useApi } from "@/lib/api";
 import { fmtDate, timeAgo } from "@/lib/format";
 import type { Status } from "@/lib/types";
 
-type Row = { id: number; title: string; provider: string | null; status: Status; verification: string; completeness: number; conflicts: string[]; closesOn: string | null; source: string | null; isDemo: boolean; createdAt: string };
+type Row = { id: number; title: string; provider: string | null; status: Status; verification: string; completeness: number; conflicts: string[]; closesOn: string | null; source: string | null; isDemo: boolean; isLead: boolean; createdAt: string };
 const TABS = [["PENDING", "Pending"], ["conflicts", "Conflicts"], ["FLAGGED", "Flagged"], ["VERIFIED", "Verified"], ["REJECTED", "Rejected"], ["", "All"]];
 
 export default function ReviewQueue() {
@@ -45,7 +45,7 @@ export default function ReviewQueue() {
                     <Link href={`/admin/review/${r.id}`} className="font-semibold group-hover:text-brand-700">{r.title}</Link>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">{r.provider ?? "No provider"}
                       {r.conflicts.length > 0 && <Badge tone="amber"><AlertTriangle className="size-3" />{r.conflicts.length} conflict{r.conflicts.length > 1 && "s"}</Badge>}
-                      {r.isDemo && <DemoBadge />}
+                      {r.isDemo && <DemoBadge />}{r.isLead && <LeadBadge />}
                     </div>
                   </td>
                   <td className="px-4 py-3"><StatusBadge status={r.status} /></td>

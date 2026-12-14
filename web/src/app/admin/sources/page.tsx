@@ -11,7 +11,7 @@ import { timeAgo } from "@/lib/format";
 
 type Source = { id: number; name: string; kind: string; url: string | null; category: string; enabled: boolean; intervalMinutes: number; nextScanAt: string | null; lastScanAt: string | null; lastSuccessAt: string | null; consecutiveFailures: number; totalScans: number; reliability: number; lastError: string | null };
 type Job = { id: number; sourceName: string | null; trigger: string; status: string; startedAt: string; finishedAt: string | null; itemsFetched: number; announcementsNew: number; notScholarship: number; created: number; updated: number; duplicates: number; failures: number; error: string | null };
-const KINDS: Record<string, string> = { WEBPAGE: "Web page", RSS: "RSS feed", WEB_SEARCH: "Web search (Claude)", FACEBOOK_PAGE: "Facebook Page (Graph API)", MANUAL: "Manual" };
+const KINDS: Record<string, string> = { WEBPAGE: "Web page", RSS: "RSS feed", WEB_SEARCH: "Web search", FACEBOOK_PAGE: "Facebook Page (Graph API)", MANUAL: "Manual" };
 const URL_LABEL: Record<string, string> = { WEBPAGE: "Page URL", RSS: "Feed URL", WEB_SEARCH: "Search query", FACEBOOK_PAGE: "Page ID or username" };
 const CATS = ["GOVERNMENT", "LGU", "UNIVERSITY", "FOUNDATION", "CORPORATE", "NGO", "OTHER"];
 const JOB_TONE: Record<string, string> = { SUCCEEDED: "green", PARTIAL: "amber", FAILED: "red", RUNNING: "blue" };
