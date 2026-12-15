@@ -9,7 +9,7 @@ import { api, useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { BENEFIT, LEVEL, STATUS } from "@/lib/format";
 import { gsap, lenis, useGSAP } from "@/lib/motion";
-import type { Card, Region, Status } from "@/lib/types";
+import type { Card, Profile, Region, Status } from "@/lib/types";
 
 type List = { items: Card[]; total: number; page: number; pageSize: number };
 type TownStatus = { state: "new" | "queued" | "searching" | "cached" | "failed" | "unavailable"; town: string; province: string; found: number; lastSearchedAt: string | null; error?: string | null };
@@ -100,6 +100,7 @@ function Discover() {
 
       <CommandBar regions={geo?.regions ?? []} signedIn={!!user} update={update} />
       <GeoBanner onDone={reload} signedIn={!!user} />
+      <PlaceNote regions={geo?.regions ?? []} signedIn={!!user} />
       {!sp.get("q") && !!popular?.items.length && (
         <div className="mt-3 flex items-center gap-3">
           <span className="shrink-0 text-[13px] text-muted">Popular</span>
@@ -263,6 +264,32 @@ function GeoBanner({ onDone, signedIn }: { onDone: () => void; signedIn: boolean
           : <>{st.town} hasn&rsquo;t been searched yet.</>}
       </p>
       {(st.state === "new" || st.state === "queued") && !busy && signedIn && <button onClick={run} disabled={busy} className="shrink-0 text-left font-semibold underline underline-offset-2">Run live search for {st.town}</button>}
+    </div>
+  );
+}
+
+/** A place picked with no keyword: say exactly what the list holds, and when the place isn't the student's own,
+ *  that programs limited to it are usually for its residents. Wording mirrors the API's place filter. */
+function PlaceNote({ regions, signedIn }: { regions: Region[]; signedIn: boolean }) {
+  const sp = useSearchParams();
+  const { data: me } = useApi<Profile>(signedIn ? "/me/profile" : null);
+  const region = sp.get("region"), prov = sp.get("province"), mun = sp.get("municipality");
+  if (sp.get("q") || !(region || prov || mun)) return null;
+  const regionName = regions.find((r) => r.code === region)?.name ?? region;
+  const place = mun ? `${mun}, ${prov}` : prov ?? regionName ?? "";
+  const shows = mun ? <>programs found for {mun} and programs limited to {prov}. Nationwide programs are hidden while a town is set; remove the town to see them.</>
+    : prov ? <>nationwide programs plus programs limited to {prov} or its region.</>
+    : <>nationwide programs plus programs limited to {regionName} or one of its provinces.</>;
+  const same = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+  const home = me && (me.municipality && me.province ? `${me.municipality}, ${me.province}` : me.province);
+  const away = !!me && !!home && (mun ? !(same(mun, me.municipality) && same(prov, me.province)) : prov ? !same(prov, me.province) : false);
+  return (
+    <div role="note" className="mt-3 rounded-xl border border-line bg-wash px-4 py-3 text-[13.5px] leading-relaxed text-ink-2">
+      <p className="flex items-start gap-2.5"><MapPin className="mt-0.5 size-4 shrink-0 text-brand-700" aria-hidden />
+        <span>Showing scholarships for <strong className="font-semibold text-ink">{place}</strong>: {shows}
+          {away && <> You live in {home}: a program limited to {mun ?? prov} usually accepts only its residents, so check each one&rsquo;s rules.</>}
+          {" "}Looking for a particular program? Type its name or a course in the search box.</span>
+      </p>
     </div>
   );
 }

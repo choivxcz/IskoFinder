@@ -77,7 +77,9 @@ def list_scholarships(
         if prov and scope == "nearby" and p and p.municipality:
             if any(c.kind == K.MUNICIPALITY and c.value.lower() in p.municipality.lower() for c in geo):
                 return True
-        return bool(reg) and any(c.kind == K.REGION and c.value == reg for c in geo) and scope != "nearby"
+        # a region search also covers programs limited to one of its provinces (a Laguna program is in Region IV-A)
+        return bool(reg) and scope != "nearby" and any(
+            (c.kind == K.REGION and c.value == reg) or (not prov and c.kind == K.PROVINCE and region_of(c.value) == reg) for c in geo)
 
     items = [s for s in items if geo_ok(s)]
     if p and not picked:  # by default a student sees only programs open to where they live

@@ -285,3 +285,10 @@ def test_own_area_by_default_but_searched_place_shows_its_programs(client):
     assert ids["complete"] in laguna
     near = {i["id"] for i in client.get("/api/scholarships", headers=h, params={"scope": "province"}).json()["items"]}
     assert ids["complete"] not in near  # "My province" chip is not a searched place
+
+
+def test_region_search_includes_programs_limited_to_its_provinces(client):
+    from app.ph_geo import region_of
+    ids = seed(("complete", "conflict"))  # Laguna-only and Cebu-only programs
+    got = {s["id"] for s in client.get("/api/scholarships", params={"region": region_of("Laguna")}).json()["items"]}
+    assert ids["complete"] in got and ids["conflict"] not in got

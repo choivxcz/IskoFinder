@@ -2,13 +2,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { ArrowLeft, ClipboardCheck, Gauge, Rss, ScrollText, Users } from "lucide-react";
+import { ArrowLeft, ClipboardCheck, CopyCheck, Gauge, Rss, ScrollText, Users } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { useAuth } from "@/lib/auth";
 
 const NAV = [
   { href: "/admin", label: "Overview", icon: Gauge, admin: false },
   { href: "/admin/review", label: "Review queue", icon: ClipboardCheck, admin: false },
+  { href: "/admin/duplicates", label: "Duplicates", icon: CopyCheck, admin: false },
   { href: "/admin/sources", label: "Sources & jobs", icon: Rss, admin: false },
   { href: "/admin/users", label: "Users", icon: Users, admin: true },
   { href: "/admin/audit", label: "Audit log", icon: ScrollText, admin: true },

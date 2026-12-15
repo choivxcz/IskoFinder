@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..db import SessionLocal, get_db
+from ..ml import duplicates as dupe_model
 from ..models import (
     AnnouncementExtraction, AnnouncementState, Application, ApplicationPeriod, AuditLog, Benefit, BenefitKind,
     CriterionKind, DiscoveredAnnouncement, DiscoveryJob, EligibilityCriterion, JobStatus, MatchResult, Provenance,
@@ -331,6 +332,34 @@ def merge(sid: int, target_id: int, request: Request, user: User = Depends(staff
     db.add(Verification(scholarship_id=sid, reviewer_id=user.id, action="MERGE", notes=f"Merged into #{target_id}"))
     db.add(Verification(scholarship_id=target_id, reviewer_id=user.id, action="MERGE", notes=f"Absorbed duplicate #{sid}"))
     audit(db, user, "SCHOLARSHIP_MERGE", "scholarship", sid, {"into": target_id}, request)
+    db.commit()
+    return {"ok": True}
+
+
+NOT_DUPLICATE = "SCHOLARSHIP_NOT_DUPLICATE"
+
+
+@router.get("/duplicates")
+def possible_duplicates(user: User = Depends(staff), db: Session = Depends(get_db)):
+    """Pairs of live records the built-in duplicate model thinks are the same program. Staff decide."""
+    rows = db.scalars(select(Scholarship).where(Scholarship.archived_at.is_(None), Scholarship.duplicate_of_id.is_(None))
+                      .options(selectinload(Scholarship.provider))).all()
+    recs = [{"id": s.id, "title": s.title, "provider": s.provider.name if s.provider else "",
+             "url": s.announcement_url or s.application_url or "", "status": s.status.value,
+             "verification": s.verification_status.value} for s in rows]
+    dismissed = {frozenset((r.entity_id, (r.details or {}).get("other"))) for r in
+                 db.scalars(select(AuditLog).where(AuditLog.action == NOT_DUPLICATE)).all()}
+    return {"model": dupe_model.load() is not None, "threshold": dupe_model.THRESHOLD,
+            "pairs": dupe_model.find_pairs(recs, dismissed)}
+
+
+@router.post("/duplicates/{a}/{b}/dismiss")
+def dismiss_duplicate(a: int, b: int, request: Request, user: User = Depends(staff), db: Session = Depends(get_db)):
+    """Staff say these two are different programs; the pair stops being suggested."""
+    if a == b:
+        raise HTTPException(400, "Pick two different records")
+    _get(db, a), _get(db, b)
+    audit(db, user, NOT_DUPLICATE, "scholarship", a, {"other": b}, request)
     db.commit()
     return {"ok": True}
 
