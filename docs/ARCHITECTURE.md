@@ -49,12 +49,11 @@ Each one is marked `shortcut:` in the code:
 | In-process asyncio scheduler instead of Celery | Discovery needs more than one worker. Set `SCHEDULER_ENABLED=false` on extra API replicas. |
 | BM25 lexical retrieval instead of embeddings | Paraphrased questions start missing records |
 | Directory geo, course and benefit filters run in Python | The catalogue grows past a few thousand records |
-| In-memory rate limiting | More than one API process (move to Redis) |
 | Mobile uses the system font | Brand-font parity matters on phones |
 
 ## Testing
 
-`backend/tests` has 77 tests:
+`backend/tests` has 109 tests:
 
 - Status rules
 - De-duplication

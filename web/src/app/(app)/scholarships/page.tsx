@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { ArrowRight, Bot, ChevronLeft, ChevronRight, MapPin, Search, SearchX, SlidersHorizontal, Sparkles, X } from "lucide-react";
-import { CardSkeleton, ScholarshipCard } from "@/components/scholarship";
+import { RowSkeleton, ScholarshipRow } from "@/components/scholarship";
 import { Button, Empty, ErrorNote } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -18,7 +18,7 @@ const SCOPES = [["", "Anywhere"], ["nearby", "My town"], ["province", "My provin
 const SORTS = [["relevance", "Best match"], ["deadline", "Deadline soonest"], ["newest", "Newest"], ["match", "My eligibility"], ["title", "A–Z"]];
 
 export default function DiscoverPage() {
-  return <Suspense fallback={<div className="grid gap-4 md:grid-cols-2">{Array.from({ length: 4 }, (_, i) => <CardSkeleton key={i} />)}</div>}><Discover /></Suspense>;
+  return <Suspense fallback={<Results loading />}><Discover /></Suspense>;
 }
 
 function Discover() {
@@ -101,9 +101,11 @@ function Discover() {
       <CommandBar regions={geo?.regions ?? []} signedIn={!!user} update={update} />
       <GeoBanner onDone={reload} signedIn={!!user} />
       {!sp.get("q") && !!popular?.items.length && (
-        <div className="scrollbar-none -mx-4 mt-3 flex items-center gap-1.5 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0">
-          <span className="mr-1 shrink-0 text-[13px] text-muted">Popular searches</span>
-          {popular.items.map((n) => <Chip key={n} on={false} onClick={() => update({ q: n })}>{n}</Chip>)}
+        <div className="mt-3 flex items-center gap-3">
+          <span className="shrink-0 text-[13px] text-muted">Popular</span>
+          <div className="scrollbar-none flex min-w-0 flex-1 gap-1.5 overflow-x-auto [mask-image:linear-gradient(to_right,black_92%,transparent)] pr-8" data-lenis-prevent>
+            {popular.items.map((n) => <Chip key={n} on={false} small onClick={() => update({ q: n })}>{n}</Chip>)}
+          </div>
         </div>
       )}
 
@@ -112,13 +114,13 @@ function Discover() {
         {quick.map(([l, on, fn]) => <Chip key={l} on={on} onClick={fn}>{l}</Chip>)}
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[248px_1fr] xl:grid-cols-[248px_1fr_288px]">
+      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-[232px_1fr] xl:gap-10">
         <aside className="hidden lg:block" aria-label="Filters">
           <div className="sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto pr-1 pb-6" data-lenis-prevent>{filters}</div>
         </aside>
 
         <div className="min-w-0">
-          <div className="xl:hidden"><Lens items={data?.items} signedIn={!!user} compact /></div>
+          <Lens items={data?.items} signedIn={!!user} />
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-[14px] text-ink-2" aria-live="polite">{data ? <><span className="font-mono font-medium text-ink">{data.total}</span> {data.total === 1 ? "scholarship" : "scholarships"}{sp.get("q") && <> for &ldquo;{sp.get("q")}&rdquo;</>}</> : "Loading…"}</p>
             <label className="flex items-center gap-2 text-[13px] text-muted">Sort
@@ -146,7 +148,6 @@ function Discover() {
           )}
         </div>
 
-        <aside className="hidden xl:block" aria-label="Profile lens"><div className="sticky top-6"><Lens items={data?.items} signedIn={!!user} /></div></aside>
       </div>
 
       {panel && (
@@ -296,26 +297,24 @@ function NameSearch({ q, signedIn, onDone }: { q: string; signedIn: boolean; onD
       {msg && <p aria-live="polite" className="mx-auto mt-2 flex max-w-lg items-start justify-center gap-2 text-[14px] text-ink-2">
         {searching && <span className="live-dot mt-1.5 size-2 shrink-0 rounded-full bg-brand-700" aria-hidden />}<span>{msg}</span></p>}
       {!signedIn && <p className="mt-3 text-[14px] text-ink-2"><Link href={`/login?next=${encodeURIComponent(`/scholarships?q=${q}`)}`} className="font-semibold text-brand-700 hover:underline">Sign in</Link> and we&rsquo;ll search the web for it.</p>}
-      <p className="mt-4 text-[12.5px] text-muted">Results found on the web stay unverified until a verifier confirms them. Always check the providerWeb results are marked &ldquo;From a web search · check the post&rdquo; until a verifier confirms them.rsquo;s own page.</p>
+      <p className="mt-4 text-[12.5px] text-muted">Web results are marked &ldquo;From a web search · check the post&rdquo; until a verifier confirms them. Always check the provider&rsquo;s own page.</p>
     </div>
   );
 }
 
-/** Profile lens: insights computed from the results on screen, never invented. Hidden when there is nothing to say. */
-function Lens({ items, signedIn, compact }: { items?: Card[]; signedIn: boolean; compact?: boolean }) {
+/** Profile lens: one strip of insight computed from the results on screen, never invented. Hidden when there is nothing to say. */
+function Lens({ items, signedIn }: { items?: Card[]; signedIn: boolean }) {
   if (!items) return null;
+  const strip = "mb-4 flex flex-col gap-2 rounded-md border border-line bg-wash px-4 py-3 text-[13.5px] text-ink-2 md:flex-row md:items-center md:gap-5";
+  const link = "inline-flex shrink-0 items-center gap-1 font-semibold text-brand-700 hover:underline";
   if (!signedIn) {
-    if (compact) return null;
     return (
-      <div className="rounded-xl border border-line bg-wash p-5">
-        <p className="eyebrow text-muted">Profile lens</p>
-        <p className="mt-2 font-display text-[18px] leading-snug font-medium">See which rules you meet</p>
-        <p className="mt-1.5 text-[13.5px] text-ink-2">Create a free profile and every result shows a rule-by-rule readiness bar.</p>
-        <Link href="/register" className="mt-3 inline-flex items-center gap-1 text-[13.5px] font-semibold text-brand-700 hover:underline">Create profile <ArrowRight className="size-3.5" /></Link>
+      <div className={strip}>
+        <p className="min-w-0 flex-1">Create a free profile and every result shows which of its rules you meet.</p>
+        <Link href="/register" className={link}>Create profile <ArrowRight className="size-3.5" /></Link>
       </div>
     );
   }
-  const need = items.filter((s) => s.match?.result === "NEEDS_MORE_INFORMATION");
   const counts = new Map<string, number>();
   for (const s of items) for (const k of s.match?.missing ?? []) counts.set(k, (counts.get(k) ?? 0) + 1);
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0];
@@ -323,24 +322,22 @@ function Lens({ items, signedIn, compact }: { items?: Card[]; signedIn: boolean;
   if (!top && !fit) return null;
   const ask = `Which of these scholarships fit me best, and what should I prepare?`;
   return (
-    <div className={`rounded-xl border border-line bg-wash p-5 ${compact ? "mb-5" : ""}`}>
-      <p className="eyebrow flex items-center gap-1.5 text-muted"><Sparkles className="size-3.5" />Profile lens</p>
-      <p className="mt-2 text-[14px] text-ink"><span className="font-mono font-medium">{fit}</span> of {items.length} results on this page fit your profile.</p>
-      {top && (
-        <div className="mt-3 border-t border-line pt-3">
-          <p className="text-[13.5px] text-ink-2">Adding your <strong className="font-semibold text-ink">{top[0].toLowerCase()}</strong> would let us check {top[1]} {top[1] === 1 ? "scholarship" : "scholarships"}{need.length ? ` (${need.length} marked “Needs info”)` : ""}.</p>
-          <Link href="/settings" className="mt-2 inline-flex items-center gap-1 text-[13.5px] font-semibold text-brand-700 hover:underline">Update profile <ArrowRight className="size-3.5" /></Link>
-        </div>
-      )}
-      <div className="mt-3 border-t border-line pt-3">
-        <Link href={`/assistant?q=${encodeURIComponent(ask)}`} className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-brand-700 hover:underline"><Bot className="size-4" />Ask the assistant about these</Link>
+    <div className={strip}>
+      <p className="flex min-w-0 flex-1 items-start gap-2">
+        <Sparkles className="mt-0.5 size-4 shrink-0 text-brand-700" aria-hidden />
+        <span><span className="font-mono font-medium text-ink">{fit}</span> of {items.length} on this page fit your profile.
+          {top && <> Add your <strong className="font-semibold text-ink">{top[0].toLowerCase()}</strong> to check {top[1]} more.</>}</span>
+      </p>
+      <div className="flex gap-4 pl-6 md:pl-0">
+        {top && <Link href="/settings" className={link}>Update profile</Link>}
+        <Link href={`/assistant?q=${encodeURIComponent(ask)}`} className={link}><Bot className="size-4" />Ask about these</Link>
       </div>
     </div>
   );
 }
 
 function Results({ items, loading, stale }: { items?: Card[]; loading?: boolean; stale?: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLUListElement>(null);
   const ids = items?.map((s) => s.id).join(",");
   useGSAP(() => {
     if (!items?.length) return;
@@ -349,9 +346,9 @@ function Results({ items, loading, stale }: { items?: Card[]; loading?: boolean;
     });
   }, { scope: ref, dependencies: [ids] });
   return (
-    <div ref={ref} className={`grid gap-4 transition-opacity duration-150 md:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2 ${stale ? "opacity-60" : ""}`}>
-      {loading ? Array.from({ length: 4 }, (_, i) => <CardSkeleton key={i} />) : items!.map((s) => <ScholarshipCard key={s.id} s={s} />)}
-    </div>
+    <ul ref={ref} className={`divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface transition-opacity duration-150 ${stale ? "opacity-60" : ""}`}>
+      {loading ? Array.from({ length: 5 }, (_, i) => <RowSkeleton key={i} />) : items!.map((s) => <ScholarshipRow key={s.id} s={s} />)}
+    </ul>
   );
 }
 
@@ -378,10 +375,10 @@ function Seg({ options, value, onChange }: { options: string[][]; value: string;
   );
 }
 
-function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+function Chip({ on, onClick, children, small }: { on: boolean; onClick: () => void; children: React.ReactNode; small?: boolean }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className={`pressable h-9 shrink-0 rounded-full border px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors ${on ? "border-brand-700 bg-brand-700 text-canvas" : "border-line-2 bg-surface text-ink-2 hover:text-ink"}`}>
+      className={`pressable ${small ? "h-8 px-3 text-[12.5px]" : "h-9 px-3.5 text-[13px]"} shrink-0 rounded-full border font-medium whitespace-nowrap transition-colors ${on ? "border-brand-700 bg-brand-700 text-canvas" : "border-line-2 bg-surface text-ink-2 hover:text-ink"}`}>
       {children}
     </button>
   );

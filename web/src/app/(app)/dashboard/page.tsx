@@ -2,11 +2,11 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { AlertTriangle, ArrowRight, Compass, MapPin } from "lucide-react";
-import { MatchRuler, SaveButton, StatusBadge } from "@/components/scholarship";
+import { MatchMeta, SaveButton, StatusBadge } from "@/components/scholarship";
 import { ButtonLink, Empty, ErrorNote, LeadBadge, Skeleton } from "@/components/ui";
 import { useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { BENEFIT, MATCH, daysUntil, deadlineText, peso, timeAgo } from "@/lib/format";
+import { BENEFIT, daysUntil, deadlineText, peso, timeAgo } from "@/lib/format";
 import { gsap, useGSAP } from "@/lib/motion";
 import type { Application, Card, MatchResult } from "@/lib/types";
 
@@ -178,7 +178,7 @@ function MatchRow({ s }: { s: Card }) {
   const m = s.match;
   const money = [s.monthlyAllowance ? `${peso(s.monthlyAllowance)}/mo` : null, ...s.benefits.filter((b) => b !== "OTHER" && b !== "MONTHLY_ALLOWANCE").map((b) => BENEFIT[b])].filter(Boolean).slice(0, 2);
   return (
-    <li className="grid gap-4 p-5 sm:grid-cols-[1fr_168px] sm:items-start">
+    <li className="grid gap-4 p-5 sm:grid-cols-[1fr_200px] sm:items-start">
       <div className="min-w-0">
         <p className="truncate text-[12.5px] font-medium text-ink-2">{s.provider ?? "Provider not disclosed"}</p>
         <Link href={`/scholarships/${s.id}`} className="mt-1 block font-display text-[19px] leading-[1.25] font-medium hover:text-brand-700">{s.title}</Link>
@@ -189,10 +189,7 @@ function MatchRow({ s }: { s: Card }) {
         </div>
       </div>
       <div className="flex flex-col gap-2 sm:items-stretch">
-        {m && <>
-          <div className="flex items-baseline justify-between text-[12.5px]"><span className={`font-semibold ${m.result === "NOT_QUALIFIED" ? "text-bad" : m.result === "QUALIFIED" || m.result === "LIKELY_QUALIFIED" ? "text-ok" : "text-warn"}`}>{MATCH[m.result].short}</span><span className="font-mono text-muted">{m.checks.filter((c) => c.outcome === "MATCH").length}/{m.checks.length}</span></div>
-          <MatchRuler checks={m.checks} />
-        </>}
+        {m && <MatchMeta m={m} short />}
         <div className="mt-1 flex items-center gap-2">
           <Link href={`/scholarships/${s.id}#eligibility`} className="pressable inline-flex h-10 flex-1 items-center justify-center gap-1 rounded-sm border border-line bg-surface text-[13px] font-semibold hover:border-line-2">Inspect rules<ArrowRight className="size-3.5" /></Link>
           <SaveButton id={s.id} saved={s.saved} />

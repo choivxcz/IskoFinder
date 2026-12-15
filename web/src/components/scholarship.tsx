@@ -98,6 +98,93 @@ export function MatchRuler({ checks, className = "", popover = true }: { checks:
   );
 }
 
+/** Plain-language count: what failed, else what is still to confirm, else all met. Never "Likely · 0/7". */
+export function ruleSummary(checks: CheckT[]) {
+  const n = (o: string) => checks.filter((c) => c.outcome === o).length;
+  const met = n("MATCH"), no = n("NO_MATCH"), open = n("VERIFY") + n("MISSING");
+  if (no) return `${no} not met`;
+  if (open) return met ? `${met} met · ${open} to confirm` : `${open} to confirm`;
+  return `All ${checks.length} met`;
+}
+
+const RESULT_INK = (r: string) => r === "NOT_QUALIFIED" ? "text-bad" : r === "QUALIFIED" || r === "LIKELY_QUALIFIED" ? "text-ok" : "text-warn";
+
+/** Match verdict, rule summary and readiness bar: one block, used by every list. */
+export function MatchMeta({ m, short = false }: { m: Match; short?: boolean }) {
+  return (
+    <div>
+      <div className="mb-2 flex items-baseline justify-between gap-3 text-[12.5px]">
+        <span className={`font-semibold ${RESULT_INK(m.result)}`}>{short ? MATCH[m.result].short : MATCH[m.result].label}</span>
+        <span className="font-mono text-[11.5px] whitespace-nowrap text-muted">{ruleSummary(m.checks)}</span>
+      </div>
+      <MatchRuler checks={m.checks} />
+    </div>
+  );
+}
+
+function trust(s: Card) {
+  const verified = s.verification === "VERIFIED";
+  return s.isDemo ? <DemoBadge /> : s.isLead && !verified ? <LeadBadge /> : verified ? <Badge tone="green"><ShieldCheck className="size-3" />Verified</Badge> : null;
+}
+
+function moneyOf(s: Card) {
+  return [
+    s.monthlyAllowance ? `${peso(s.monthlyAllowance)}/mo stipend` : null,
+    ...s.benefits.filter((b) => b !== "OTHER" && (b !== "MONTHLY_ALLOWANCE" || !s.monthlyAllowance)).map((b) => BENEFIT[b]),
+  ].filter(Boolean).slice(0, 3);
+}
+
+function DeadlineChip({ s }: { s: Card }) {
+  const days = daysUntil(s.closesOn);
+  const urgent = days !== null && days >= 0 && days <= 7;
+  return (
+    <span className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 font-mono text-[11.5px] whitespace-nowrap ${urgent ? "border-warn-line bg-warn-bg text-warn" : "border-line text-ink-2"}`}>
+      <CalendarClock className="size-3" />{deadlineText(s.closesOn, s.status)}
+    </span>
+  );
+}
+
+/** Directory row: dense enough to compare many results, one divider apart instead of one card each. */
+export function ScholarshipRow({ s }: { s: Card }) {
+  const days = daysUntil(s.closesOn);
+  const closed = s.status === "CLOSED" || (days !== null && days < 0);
+  const money = moneyOf(s);
+  const where = (s.locations.slice(0, 2).join(", ") || "Location not stated") + (s.locations.length > 2 ? ` +${s.locations.length - 2}` : "");
+  return (
+    <li className={`group relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-4 px-5 py-5 transition-colors hover:bg-wash/60 sm:grid-cols-[minmax(0,1fr)_240px_auto] sm:gap-x-8 ${closed ? "opacity-75" : ""}`}>
+      <div className="min-w-0">
+        <div className="flex items-center gap-2">
+          <span className="min-w-0 truncate text-[12.5px] font-medium text-ink-2">{s.provider ?? "Provider not disclosed"}</span>
+          {trust(s)}
+        </div>
+        <h3 className="mt-1.5 font-display text-[18.5px] leading-[1.25] font-medium text-ink">
+          {/* The title link covers the whole row; the save button sits above it. */}
+          <Link href={`/scholarships/${s.id}`} className="after:absolute after:inset-0 group-hover:text-brand-700 focus-visible:outline-offset-4">{s.title}</Link>
+        </h3>
+        <p className="mt-1.5 flex items-center gap-1 text-[12.5px] text-muted">
+          <MapPin className="size-3.5 shrink-0" />
+          <span className="line-clamp-1">{where}{s.levels.length > 0 && ` · ${s.levels.map((l) => LEVEL[l] ?? l).join(", ")}`}</span>
+        </p>
+        {money.length > 0 && <p className="mt-2 font-mono text-[12.5px] text-ink">{money.join(" · ")}</p>}
+      </div>
+      <div className="col-span-2 row-start-2 flex flex-col gap-3 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:pt-0.5">
+        <div className="flex flex-wrap items-center gap-2"><StatusBadge status={s.status} /><DeadlineChip s={s} /></div>
+        {s.match && <MatchMeta m={s.match} short />}
+      </div>
+      <SaveButton id={s.id} saved={s.saved} className="relative z-10 col-start-2 row-start-1 size-9 sm:col-start-3" />
+    </li>
+  );
+}
+
+export function RowSkeleton() {
+  return (
+    <li className="grid gap-x-8 gap-y-4 px-5 py-5 sm:grid-cols-[minmax(0,1fr)_240px_36px]" aria-hidden>
+      <div><div className="skeleton h-3.5 w-40 rounded" /><div className="skeleton mt-3 h-5 w-4/5 rounded" /><div className="skeleton mt-2.5 h-3.5 w-1/2 rounded" /></div>
+      <div><div className="skeleton h-6 w-32 rounded-full" /><div className="skeleton mt-4 h-1.5 w-full rounded-full" /></div>
+    </li>
+  );
+}
+
 const PILL: Record<string, [React.ReactNode, string]> = {
   MATCH: [<Check key="m" className="size-3" strokeWidth={2.6} />, "text-ok"],
   MISSING: [<CircleHelp key="q" className="size-3" />, "text-muted"],
@@ -107,20 +194,15 @@ const PILL: Record<string, [React.ReactNode, string]> = {
 
 export function ScholarshipCard({ s, onSavedChange }: { s: Card; onSavedChange?: (v: boolean) => void }) {
   const days = daysUntil(s.closesOn);
-  const urgent = days !== null && days >= 0 && days <= 7;
   const closed = s.status === "CLOSED" || (days !== null && days < 0);
-  const verified = s.verification === "VERIFIED";
-  const money = [
-    s.monthlyAllowance ? `${peso(s.monthlyAllowance)}/mo stipend` : null,
-    ...s.benefits.filter((b) => b !== "OTHER" && (b !== "MONTHLY_ALLOWANCE" || !s.monthlyAllowance)).map((b) => BENEFIT[b]),
-  ].filter(Boolean).slice(0, 3);
+  const money = moneyOf(s);
   const m = s.match;
   return (
     <Link href={`/scholarships/${s.id}`}
       className={`lift-card group relative flex h-full flex-col rounded-xl border border-line bg-surface p-5 shadow-[var(--shadow-card)] focus-visible:outline-offset-4 ${closed ? "opacity-75" : ""}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-ink-2">{s.provider ?? "Provider not disclosed"}</span>
-        {s.isDemo ? <DemoBadge /> : s.isLead && !verified ? <LeadBadge /> : verified ? <Badge tone="green"><ShieldCheck className="size-3" />Verified</Badge> : null}
+        {trust(s)}
       </div>
       <div className="mt-3 flex items-start gap-4">
         <h3 className="min-w-0 flex-1 font-display text-[19px] leading-[1.25] font-medium text-ink group-hover:text-brand-700">{s.title}</h3>
@@ -132,19 +214,13 @@ export function ScholarshipCard({ s, onSavedChange }: { s: Card; onSavedChange?:
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <StatusBadge status={s.status} />
-        <span className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 font-mono text-[11.5px] ${urgent ? "border-warn-line bg-warn-bg text-warn" : "border-line text-ink-2"}`}>
-          <CalendarClock className="size-3" />{deadlineText(s.closesOn, s.status)}
-        </span>
+        <DeadlineChip s={s} />
       </div>
       {money.length > 0 && <p className="mt-3 font-mono text-[12.5px] text-ink">{money.join(" · ")}</p>}
       <div className="min-h-4 grow" aria-hidden />
       {m && (
         <div className="mt-4 border-t border-line pt-4">
-          <div className="mb-2 flex items-baseline justify-between gap-3 text-[12.5px]">
-            <span className={`font-semibold ${m.result === "NOT_QUALIFIED" ? "text-bad" : m.result === "QUALIFIED" || m.result === "LIKELY_QUALIFIED" ? "text-ok" : "text-warn"}`}>{MATCH[m.result].label}</span>
-            <span className="font-mono text-muted">{m.checks.filter((c) => c.outcome === "MATCH").length}/{m.checks.length} rules</span>
-          </div>
-          <MatchRuler checks={m.checks} />
+          <MatchMeta m={m} />
           <div className="mt-3 flex flex-wrap gap-1.5">
             {m.checks.slice(0, 3).map((c) => (
               <span key={c.key} className={`inline-flex max-w-full items-center gap-1 truncate rounded-full bg-wash px-2 py-0.5 text-[11.5px] ${PILL[c.outcome][1]}`}>{PILL[c.outcome][0]}<span className="truncate">{c.label}</span></span>

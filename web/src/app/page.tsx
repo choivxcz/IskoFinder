@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Minus, Plus, Search, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Badge, ButtonLink } from "@/components/ui";
-import { CardSkeleton, EligibilityChecks, MatchRuler, ScholarshipCard, StatusBadge } from "@/components/scholarship";
+import { CardSkeleton, EligibilityChecks, MatchRuler, ScholarshipCard, StatusBadge, ruleSummary } from "@/components/scholarship";
 import { useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { deadlineText, timeAgo } from "@/lib/format";
@@ -140,7 +140,7 @@ function Featured() {
   return (
     <section className="py-20 md:py-24" aria-labelledby="featured">
       <div className={`${WRAP} flex items-end justify-between gap-6`}>
-        <div data-reveal>
+        <div>
           <p className="eyebrow text-muted">Open right now</p>
           <h2 id="featured" className="mt-2 text-[26px] leading-[1.15] md:text-[32px]">Accepting applications</h2>
         </div>
@@ -152,7 +152,7 @@ function Featured() {
       </div>
       <div ref={rail} data-lenis-prevent className="scrollbar-none mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto px-5 pb-2 md:px-[max(2rem,calc((100vw-1200px)/2+2rem))]">
         {loading && !data && Array.from({ length: 3 }, (_, i) => <div key={i} className="w-[320px] shrink-0"><CardSkeleton /></div>)}
-        {data?.items.map((s) => <div key={s.id} data-reveal className="w-[320px] shrink-0 snap-start sm:w-[340px]"><ScholarshipCard s={s} /></div>)}
+        {data?.items.map((s) => <div key={s.id} className="w-[320px] shrink-0 snap-start sm:w-[340px]"><ScholarshipCard s={s} /></div>)}
         {data && !data.items.length && <p className="text-[14px] text-muted">No open calls right now. Sources are checked daily.</p>}
       </div>
     </section>
@@ -169,13 +169,13 @@ function How() {
   return (
     <section id="how" className="border-t border-line bg-surface py-20 md:py-24">
       <div className={WRAP}>
-        <div data-reveal className="max-w-xl">
+        <div className="max-w-xl">
           <p className="eyebrow text-muted">How it works</p>
           <h2 className="mt-2 text-[26px] leading-[1.15] md:text-[32px]">From announcement to application, with nothing hidden.</h2>
         </div>
         <ol className="mt-12 grid border-y border-line md:grid-cols-3">
           {FLOW.map(([n, t, b], i) => (
-            <li key={n} data-reveal className={`py-8 md:px-8 ${i ? "border-t border-line md:border-t-0 md:border-l" : "md:pl-0"}`}>
+            <li key={n} className={`py-8 md:px-8 ${i ? "border-t border-line md:border-t-0 md:border-l" : "md:pl-0"}`}>
               <span className="font-mono text-[12px] text-brand-700">{n}</span>
               <h3 className="mt-4 font-display text-[22px] leading-tight font-medium">{t}</h3>
               <p className="mt-2 text-[14.5px] leading-relaxed text-ink-2">{b}</p>
@@ -198,12 +198,12 @@ function Transparency() {
   return (
     <section className="py-20 md:py-24">
       <div className={`${WRAP} grid gap-12 lg:grid-cols-[0.8fr_1.2fr] lg:items-start`}>
-        <div data-reveal className="lg:sticky lg:top-28">
+        <div className="lg:sticky lg:top-28">
           <p className="eyebrow text-muted">Rule transparency</p>
           <h2 className="mt-2 text-[26px] leading-[1.15] md:text-[32px]">Every answer shows its working.</h2>
           <p className="mt-4 text-[15px] leading-relaxed text-ink-2">The readiness bar counts the requirements you meet, never your odds of winning. Each line is labelled: stated in the source, interpreted by AI, or verified by our team. Missing details are never guessed.</p>
         </div>
-        <div data-reveal className="rounded-2xl border border-line bg-surface p-5 shadow-[var(--shadow-card)] md:p-7">
+        <div className="rounded-2xl border border-line bg-surface p-5 shadow-[var(--shadow-card)] md:p-7">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
             <div>
               <Badge tone="gray">Example</Badge>
@@ -212,7 +212,7 @@ function Transparency() {
             <div className="w-40 text-right">
               <p className="text-[13px] font-semibold text-ok">Likely qualified</p>
               <MatchRuler checks={SAMPLE} className="mt-2" popover={false} />
-              <p className="mt-1.5 font-mono text-[11.5px] text-muted">3/4 rules</p>
+              <p className="mt-1.5 font-mono text-[11.5px] text-muted">{ruleSummary(SAMPLE)}</p>
             </div>
           </div>
           <EligibilityChecks checks={SAMPLE} />
@@ -235,11 +235,11 @@ function Faq() {
   return (
     <section id="faq" className="border-t border-line py-20 md:py-24">
       <div className={`${WRAP} grid gap-10 lg:grid-cols-[0.8fr_1.2fr]`}>
-        <div data-reveal>
+        <div>
           <p className="eyebrow text-muted">Questions</p>
           <h2 className="mt-2 text-[26px] leading-[1.15] md:text-[32px]">Before you start</h2>
         </div>
-        <ul data-reveal className="divide-y divide-line border-y border-line">
+        <ul className="divide-y divide-line border-y border-line">
           {FAQ.map(([q, a], i) => {
             const on = open === i;
             return (
@@ -268,11 +268,11 @@ function Cta() {
   return (
     <section className="bg-brand-700 text-canvas">
       <div className={`${WRAP} flex flex-col gap-8 py-16 md:flex-row md:items-center md:justify-between md:py-20`}>
-        <div data-reveal>
+        <div>
           <h2 className="text-[30px] leading-[1.1] md:text-[40px]">{data ? `${data.open} ${data.open === 1 ? "scholarship is" : "scholarships are"} open right now.` : "Scholarships are open right now."}</h2>
           <p className="mt-3 max-w-lg text-[15.5px] text-canvas/75">Build your profile in about three minutes and see which ones fit you.</p>
         </div>
-        <div data-reveal className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3">
           <Link href={user ? "/dashboard" : "/register"} className="pressable inline-flex h-12 items-center gap-2 rounded-sm bg-canvas px-5.5 text-[15px] font-semibold text-brand-700 hover:bg-brand-50">Find my scholarships <ArrowRight className="size-4" /></Link>
           <Link href="/scholarships" className="pressable inline-flex h-12 items-center rounded-sm border border-canvas/30 px-5.5 text-[15px] font-semibold text-canvas hover:bg-canvas/10">Browse without an account</Link>
         </div>
@@ -302,13 +302,8 @@ export default function Landing() {
   const ref = useRef<HTMLDivElement>(null);
   useGSAP(() => {
     gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+      // One entrance on load. Sections below never fade in on scroll: content is always there.
       gsap.from("[data-enter]", { y: 10, opacity: 0, duration: 0.6, stagger: 0.06, ease: "power3.out" });
-      gsap.utils.toArray<HTMLElement>("[data-reveal]").forEach((el) => {
-        gsap.from(el, { y: 10, opacity: 0, duration: 0.5, ease: "power3.out", scrollTrigger: { trigger: el, start: "top 90%", once: true } });
-      });
-      gsap.utils.toArray<HTMLElement>("[data-seg]").forEach((el, i) => {
-        gsap.from(el, { scaleX: 0, duration: 0.35, delay: (i % 8) * 0.05, ease: "power2.out", scrollTrigger: { trigger: el, start: "top 95%", once: true } });
-      });
     });
   }, { scope: ref });
   return (
