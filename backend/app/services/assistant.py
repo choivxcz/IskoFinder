@@ -4,6 +4,7 @@ no income figures, no special-category details), only per-record eligibility out
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
 
 from pydantic import BaseModel, Field
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..models import MatchResult, Scholarship, ScholarshipStatus as S, StudentMatch, User
 from ..config import get_settings
+from .composer import compose
 from .llm import LLMError, get_llm
 from .matching import EDU_LABEL
 from .pipeline import visible_filter
@@ -103,11 +105,30 @@ def retrieve(db: Session, user: User | None, question: str) -> tuple[list[Schola
     if intent.eligibility and matches:
         order = [i for i in order if (m := matches.get(filtered[i].id)) is None or m.result != MatchResult.NOT_QUALIFIED
                  or scores[i] > 2] or order
-    return [filtered[i] for i in order[:TOP_K]], matches
+    seen, out = set(), []
+    for i in order:  # near-identical records (same title, different scrape) would fill the list with one program
+        k = re.sub(r"[^a-z0-9]", "", filtered[i].title.lower())
+        if k not in seen:
+            seen.add(k)
+            out.append(filtered[i])
+        if len(out) == TOP_K:
+            break
+    return out, matches
+
+
+_CITED = re.compile(r"\[#(\d+)\]")
+_REFERS_BACK = re.compile(r"\b(these|those|them|they|it|ito|iyan|yan|nito|dito|niyan)\b", re.I)
 
 
 def answer(db: Session, user: User | None, question: str, history: list[dict]) -> dict:
-    hits, matches = retrieve(db, user, question)
+    prev = next((h["content"] for h in reversed(history) if h.get("role") == "user"), None)
+    refers_back = bool(prev and _REFERS_BACK.search(question))
+    # "Which of these close this month?" means the programs from the last question, so search with both
+    hits, matches = retrieve(db, user, f"{prev} {question}" if refers_back else question)
+    shown = [int(i) for i in _CITED.findall(next((h["content"] for h in reversed(history) if h.get("role") == "assistant"), ""))]
+    if refers_back and shown:  # answer about exactly the programs the last answer listed (history is client-sent: visible ones only)
+        by_id = {s.id: s for s in db.scalars(select(Scholarship).where(Scholarship.id.in_(shown[:TOP_K]), *visible_filter()))}
+        hits = [by_id[i] for i in dict.fromkeys(shown) if i in by_id] or hits
     llm = get_llm()
     if llm and llm.name == "gemini" and not get_settings().gemini_for_assistant:
         llm = None  # keep student questions and profile off a free tier that may train on inputs
@@ -125,15 +146,6 @@ def answer(db: Session, user: User | None, question: str, history: list[dict]) -
         except LLMError as e:
             fallback_note = f"_The AI service is unavailable right now ({e}). Here is what our database shows:_\n\n"
     else:
-        fallback_note = "_AI answers are not configured on this server, so here are the most relevant records from our database:_\n\n"
-    if not hits:
-        return {"answer": fallback_note + "I couldn't find scholarship records matching that question yet.",
-                "citations": [], "follow_ups": ["What scholarships are open right now?"], "mode": "retrieval"}
-    lines = []
-    for s in hits:
-        m, p = matches.get(s.id), s.current_period
-        dl = f"deadline {p.closes_on:%b %d, %Y}" if p and p.closes_on else "deadline not disclosed"
-        elig = f" · You: **{m.result.value.replace('_', ' ').lower()}**, {m.details.get('summary', '')}" if m else ""
-        lines.append(f"- **{s.title}** [#{s.id}]: {s.status.value.replace('_', ' ').lower()}, {dl}.{elig}")
-    return {"answer": fallback_note + "\n".join(lines), "citations": [_citation(s) for s in hits],
-            "follow_ups": ["Which of these close this month?", "What documents do I need?"], "mode": "retrieval"}
+        fallback_note = ""
+    text, follow_ups, _ = compose(question, hits, matches, user)
+    return {"answer": fallback_note + text, "citations": [_citation(s) for s in hits], "follow_ups": follow_ups, "mode": "builtin"}

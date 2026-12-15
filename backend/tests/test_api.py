@@ -179,9 +179,13 @@ def test_assistant_answers_only_from_records(client):
     h = register(client)
     client.put("/api/me/profile", headers=h, json=PROFILE)
     r = client.post("/api/assistant/chat", headers=h, json={"message": "Find scholarships for agriculture students with monthly allowance"}).json()
-    assert r["mode"] == "retrieval"  # no API key in tests
+    assert r["mode"] == "builtin"  # no API key in tests: our own question model and composer answer
     assert r["citations"] and all(c["id"] in ids.values() for c in r["citations"])
     assert r["citations"][0]["id"] == ids["course"] and r["citations"][0]["source_url"] == A["course"]["url"]
+    first = r["citations"][0]["id"]
+    hist = [{"role": "user", "content": "agriculture scholarships"}, {"role": "assistant", "content": f"- **X** [#{first}] and [#999999]"}]
+    r2 = client.post("/api/assistant/chat", headers=h, json={"message": "Which of these close this month?", "history": hist}).json()
+    assert [c["id"] for c in r2["citations"]] == [first]  # only programs the last answer listed, and only real visible ones
 
 
 def test_knowledge_graph(client):

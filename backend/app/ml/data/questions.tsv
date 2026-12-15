@@ -1,0 +1,246 @@
+# intent<TAB>question. Hand-written seed questions for the assistant's question-type model.
+# {name} {course} {place} are filled with several values at training time. Add real student questions here, then
+# retrain: python -m app.ml.train_intent
+deadline	When is the deadline for {name}?
+deadline	Which scholarships close this month?
+deadline	What scholarships are closing soon?
+deadline	Is {name} still open?
+deadline	Until when can I apply for {name}?
+deadline	When does the application for {name} start?
+deadline	When does {name} open?
+deadline	Which of these close this week?
+deadline	Which of these close this month?
+deadline	Any scholarships with deadlines next month?
+deadline	Are applications for {name} still accepted?
+deadline	What is the last day to apply?
+deadline	When is the application period?
+deadline	Kailan ang deadline ng {name}?
+deadline	Hanggang kailan pwede mag-apply sa {name}?
+deadline	Bukas pa ba ang {name}?
+deadline	Kailan magbubukas ang {name}?
+deadline	Ano ang mga scholarship na magsasara ngayong buwan?
+deadline	Open pa ba yung {name}?
+deadline	Deadline ba ngayong linggo?
+deadline	may deadline na ba ang {name}
+deadline	is the {name} application still open
+deadline	closing date of {name}
+deadline	how many days left to apply for {name}
+requirements	What documents do I need for {name}?
+requirements	What are the requirements for {name}?
+requirements	What do I need to submit?
+requirements	What documents do I need?
+requirements	Do I need a certificate of indigency?
+requirements	Do I need my report card or transcript?
+requirements	Is a birth certificate required?
+requirements	What papers should I prepare?
+requirements	Do they need an income tax return?
+requirements	What files do I upload for {name}?
+requirements	Checklist of requirements for {name}
+requirements	Ano ang mga requirements sa {name}?
+requirements	Anong documents ang kailangan?
+requirements	Ano ang kailangan ipasa?
+requirements	Kailangan ba ng barangay clearance?
+requirements	Ano mga dadalhin ko sa pag-apply?
+requirements	need ba ng grades for {name}
+requirements	requirements needed for {name}
+requirements	list of documents to submit
+requirements	what should i bring to the interview for {name}
+eligibility	Am I qualified for {name}?
+eligibility	Who can apply for {name}?
+eligibility	Can a {course} student apply for {name}?
+eligibility	Am I eligible?
+eligibility	Do I qualify for {name}?
+eligibility	What is the GWA requirement for {name}?
+eligibility	Is there an income limit for {name}?
+eligibility	Can I apply if I live in {place}?
+eligibility	Can senior high students apply?
+eligibility	Can I apply even if I am already a second year student?
+eligibility	Is {name} only for freshmen?
+eligibility	What grades do I need for {name}?
+eligibility	Why am I not qualified for {name}?
+eligibility	Pasok ba ako sa {name}?
+eligibility	Qualified ba ako sa {name}?
+eligibility	Pwede ba mag-apply ang {course} student?
+eligibility	Sino ang pwedeng mag-apply sa {name}?
+eligibility	Pwede ba ako kahit taga {place} ako?
+eligibility	Ano ang required na grade sa {name}?
+eligibility	pwede ba kahit working student
+eligibility	eligibility criteria for {name}
+eligibility	who is eligible for {name}
+eligibility	is there an age limit for {name}
+benefits	How much is the allowance for {name}?
+benefits	What does {name} cover?
+benefits	What are the benefits of {name}?
+benefits	Does {name} pay for tuition?
+benefits	How much money do scholars get?
+benefits	Is there a monthly stipend?
+benefits	Does it include a book allowance?
+benefits	Is {name} fully funded?
+benefits	What financial assistance will I receive?
+benefits	How much is the grant per semester?
+benefits	Magkano ang allowance sa {name}?
+benefits	Ano ang makukuha ko sa {name}?
+benefits	Sagot ba ang tuition sa {name}?
+benefits	May monthly allowance ba?
+benefits	magkano ang stipend
+benefits	benefits of being a {name} scholar
+benefits	amount of the {name} grant
+benefits	does {name} give laptop or transportation allowance
+how_to_apply	How do I apply for {name}?
+how_to_apply	Where do I apply for {name}?
+how_to_apply	How can I apply?
+how_to_apply	What are the steps to apply for {name}?
+how_to_apply	Where do I submit my application?
+how_to_apply	Is the application online?
+how_to_apply	Where is the application form for {name}?
+how_to_apply	Give me the link to apply for {name}
+how_to_apply	Who do I contact about {name}?
+how_to_apply	Is there an exam for {name}?
+how_to_apply	Paano mag-apply sa {name}?
+how_to_apply	Saan pwede mag-apply sa {name}?
+how_to_apply	Paano ang proseso ng application?
+how_to_apply	Saan ipapasa ang application?
+how_to_apply	May online application ba ang {name}?
+how_to_apply	paano mag apply
+how_to_apply	application process for {name}
+how_to_apply	link of application form
+how_to_apply	how to register for {name}
+fit	What scholarships fit me?
+fit	Which scholarships am I qualified for?
+fit	Recommend scholarships for me
+fit	What is the best scholarship for me?
+fit	Which scholarships match my profile?
+fit	What can I apply for?
+fit	Which ones should I apply to first?
+fit	What scholarships can a {course} student like me get?
+fit	Show me scholarships I can actually get
+fit	Find scholarships that match my grades
+fit	Anong scholarship ang pwede sa akin?
+fit	Ano ang pinaka-bagay na scholarship para sa akin?
+fit	Saan ako pwede mag-apply?
+fit	Anong scholarships ang pasok sa profile ko?
+fit	may scholarship ba para sa akin
+fit	best scholarships for my profile
+fit	what am i qualified for
+fit	suggest scholarships for me based on my grades
+general	Scholarships in {place}
+general	Scholarships for {course} students
+general	What scholarships are open right now?
+general	List all open scholarships
+general	Show me government scholarships
+general	Are there scholarships from private companies?
+general	Tell me about {name}
+general	What is {name}?
+general	Scholarships for senior high school students
+general	Scholarships for graduate students
+general	Any scholarships for nursing students?
+general	Scholarships offered by the city government of {place}
+general	What scholarships does DOST offer?
+general	Are there LGU scholarships in {place}?
+general	Can I hold two scholarships at the same time?
+general	Mga scholarship sa {place}
+general	Ano ang mga scholarship para sa {course}?
+general	May scholarship ba sa {place}?
+general	Ano ang {name}?
+general	scholarships for indigent students
+general	foundation scholarships
+general	scholarships for engineering
+general	hi
+general	hello
+general	thank you
+deadline	How long do I have before {name} closes?
+deadline	Did I miss the deadline for {name}?
+deadline	Is it too late to apply for {name}?
+deadline	When will {name} accept applicants again?
+deadline	What date does {name} close?
+deadline	Which scholarships end soon?
+deadline	Upcoming scholarship deadlines
+deadline	Any deadlines this week?
+deadline	Sarado na ba ang {name}?
+deadline	Kailan ang huling araw ng pagpasa?
+deadline	Late na ba ako para sa {name}?
+deadline	until what date is {name}
+deadline	when is the cutoff for applications
+deadline	when does the next batch open
+requirements	What should I submit for {name}?
+requirements	Which documents are required?
+requirements	Do I need a recommendation letter?
+requirements	Do I need my parents' ITR?
+requirements	Is a good moral certificate needed?
+requirements	Do I need to submit a 2x2 picture?
+requirements	What forms do I fill out for {name}?
+requirements	Do they require a certificate of enrollment?
+requirements	Kailangan ba ng certificate of indigency?
+requirements	Anu-ano ang mga papeles na kailangan?
+requirements	Kailangan ba ng ITR ng magulang?
+requirements	required documents for {name}
+requirements	needed papers for the application
+requirements	documentary requirements
+eligibility	Am I too old for {name}?
+eligibility	Can transferees apply for {name}?
+eligibility	Do I meet the requirements of {name}?
+eligibility	Can I apply if my GWA is 2.5?
+eligibility	Can I apply if my family earns above the limit?
+eligibility	Is {name} open to private school students?
+eligibility	Can I still apply if I failed a subject?
+eligibility	Am I allowed to apply if I already have a scholarship?
+eligibility	Kwalipikado ba ako sa {name}?
+eligibility	Pwede ba ako kahit mababa ang grades ko?
+eligibility	Pwede ba ang transferee sa {name}?
+eligibility	qualifications for {name}
+eligibility	do i meet the grade requirement
+eligibility	what is the maximum family income for {name}
+benefits	How much will I receive from {name}?
+benefits	What is the financial benefit of {name}?
+benefits	Does {name} give a living allowance?
+benefits	Is there a graduation allowance?
+benefits	How much is the tuition subsidy?
+benefits	Does it cover miscellaneous fees?
+benefits	What do scholars of {name} receive?
+benefits	Ilan ang matatanggap kong pera sa {name}?
+benefits	May allowance ba sa libro?
+benefits	Libre ba ang tuition sa {name}?
+benefits	how much is the monthly allowance
+benefits	what is included in the {name} package
+benefits	stipend amount for {name}
+how_to_apply	Where can I get the application form?
+how_to_apply	Can I apply online for {name}?
+how_to_apply	What is the process to apply for {name}?
+how_to_apply	Where is the office for {name}?
+how_to_apply	How do I submit requirements for {name}?
+how_to_apply	Do I apply through my school?
+how_to_apply	What website do I use to apply?
+how_to_apply	Paano ako magpapasa ng application sa {name}?
+how_to_apply	Saan kukuha ng application form?
+how_to_apply	Online ba ang pag-apply?
+how_to_apply	steps in applying for {name}
+how_to_apply	where to send the application
+how_to_apply	how to sign up for {name}
+fit	Which scholarship should I choose?
+fit	Am I qualified for any scholarship?
+fit	Give me scholarships for someone like me
+fit	Which ones am I most likely to get?
+fit	What scholarships suit my course?
+fit	List scholarships I am eligible for
+fit	Help me find a scholarship for my situation
+fit	Ano ang pwede kong applyan?
+fit	May pasok ba akong scholarship?
+fit	Saan ako may chance?
+fit	Ano ang bagay sa profile ko?
+fit	scholarships for me
+fit	matching scholarships for my profile
+fit	which ones can i get with my grades
+general	What scholarships are available?
+general	Show me all scholarships
+general	Scholarships from foundations
+general	Scholarships in my region
+general	What scholarships are there for {course}?
+general	Are there scholarships for {course} in {place}?
+general	List scholarships from the provincial government
+general	How do scholarships work?
+general	What is the difference between a grant and a scholarship?
+general	Anong mga scholarship ang meron?
+general	Mga scholarship para sa senior high
+general	scholarships near {place}
+general	private scholarships in the philippines
+general	scholarship for working students

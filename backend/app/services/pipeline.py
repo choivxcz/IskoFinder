@@ -22,6 +22,7 @@ from ..ph_geo import norm
 from . import status as status_engine
 from .connectors import ConnectorUnavailable, FetchedItem, fetch_source
 from .dedupe import canonical_url, fingerprint, is_duplicate
+from ..ml import page_classifier
 from .extraction import Extracted, _today, extract_heuristic, extract_llm, ground, normalize_geo, parse_iso, _KEYWORDS
 from .llm import LLMError, LLMQuotaError, get_llm
 from .matching import evaluate, facts_from_user, is_verified
@@ -324,6 +325,9 @@ def ingest(db: Session, item: FetchedItem, source: Source | None, job: Discovery
     db.flush()
     if not _KEYWORDS.search(f"{item.title or ''} {item.text}"):  # cheap pre-filter before any AI call
         ann.state, ann.classification_reason = AS.NOT_SCHOLARSHIP, "No scholarship-related keywords"
+        return "NOT_SCHOLARSHIP", None
+    if why := page_classifier.gate(item.title, item.text):  # our own model: skips clear non-announcements before a paid AI call
+        ann.state, ann.classification_reason = AS.NOT_SCHOLARSHIP, why
         return "NOT_SCHOLARSHIP", None
     llm = get_llm()
     if llm:
