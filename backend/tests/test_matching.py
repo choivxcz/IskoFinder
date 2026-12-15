@@ -113,3 +113,13 @@ def test_barangay_and_town_search_finds_limit_the_area():
     assert outside_area(S([crit(K.MUNICIPALITY, "Daraga"), crit(K.BARANGAY, "Bitano")]), st)  # same name, other town
     assert outside_area(S([], "Iloilo City Scholarship Program", "Iloilo City|Iloilo"), st)
     assert not outside_area(S([], "DOST SEI Scholarship 2027", "Iloilo City|Iloilo"), st)  # national find stays
+
+
+def test_known_province_rules_out_other_towns_without_own_town():
+    from app.services.matching import outside_area
+    st = StudentFacts(region="V", province="Albay")  # no town or barangay filled in
+    S = lambda criteria: NS(criteria=criteria, source=None, title="", provider=None)
+    ascent = [crit(K.REGION, "NCR", prov=P.AI_INTERPRETED), crit(K.MUNICIPALITY, "Quezon City"), crit(K.MUNICIPALITY, "Manila")]
+    tesda = [crit(K.PROVINCE, "Iloilo"), crit(K.MUNICIPALITY, "Anilao")]
+    assert outside_area(S(ascent), st) and outside_area(S(tesda), st)
+    assert not outside_area(S([crit(K.PROVINCE, "Albay"), crit(K.MUNICIPALITY, "Daraga")]), st)  # own province: ask for town

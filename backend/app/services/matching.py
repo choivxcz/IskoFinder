@@ -86,12 +86,23 @@ def course_matches(student_course: str, wanted: str) -> bool:
     return bool(wt) and len(st & wt) / len(wt) >= 0.6
 
 
+def _wrong_place(rows, st: StudentFacts) -> bool:
+    """The student's known province or region already rules the program out, whatever finer place it names."""
+    provs = [r.value for r in rows if r.kind == K.PROVINCE]
+    regs = [r.value for r in rows if r.kind == K.REGION]
+    reg = st.region or region_of(st.province)
+    return bool((provs and st.province and canonical_province(st.province) not in provs)
+                or (regs and reg and reg not in regs))
+
+
 def _geo_check(rows, st: StudentFacts) -> tuple[str, str, str]:
     """Evaluate at the most specific level the scholarship states (barangay > municipality > province > region)."""
     brgys = [r for r in rows if r.kind == K.BARANGAY]
     if brgys:
         allowed = [r.value for r in brgys]
         req = "Resident of Barangay " + ", ".join(allowed)
+        if not st.barangay and _wrong_place(rows, st):
+            return "NO_MATCH", req, "This scholarship is limited to " + ", ".join(allowed) + ", outside where you live."
         if not st.barangay:
             return "MISSING", req, "Add your barangay to check this requirement."
         ok = any(norm(a) == norm(st.barangay) for a in allowed)
@@ -106,6 +117,8 @@ def _geo_check(rows, st: StudentFacts) -> tuple[str, str, str]:
     if munis:
         allowed = [r.value for r in munis]
         req = "Resident of " + ", ".join(allowed) + (f" ({', '.join(r.value for r in provs)})" if provs else "")
+        if not st.municipality and _wrong_place(rows, st):
+            return "NO_MATCH", req, "This scholarship is limited to " + ", ".join(allowed) + ", outside where you live."
         if not st.municipality:
             return "MISSING", req, "Add your municipality/city to check this requirement."
         ok = any(norm(a) == norm(st.municipality) or norm(a) in norm(st.municipality) for a in allowed)
@@ -116,6 +129,8 @@ def _geo_check(rows, st: StudentFacts) -> tuple[str, str, str]:
     if provs:
         allowed = [r.value for r in provs]
         req = "Resident of " + ", ".join(allowed)
+        if not st.province and _wrong_place(rows, st):
+            return "NO_MATCH", req, "This scholarship is limited to " + ", ".join(allowed) + ", outside where you live."
         if not st.province:
             return "MISSING", req, "Add your province to check this requirement."
         ok = canonical_province(st.province) in allowed
