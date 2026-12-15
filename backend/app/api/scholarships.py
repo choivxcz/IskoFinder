@@ -57,6 +57,7 @@ def list_scholarships(
     # shortcut: geo/course/benefit filters + ranking run in Python over the visible set (fine for thousands of records);
     # push into SQL EXISTS subqueries if the catalogue grows past that.
     p = user.profile if user else None
+    picked = bool(region or province or municipality)  # a place typed in the search bar, not a "near you" chip
     if scope and p:
         province = province or (p.province if scope in ("nearby", "province") else None)
         region = region or (p.region or region_of(p.province) if scope == "region" else None)
@@ -79,7 +80,7 @@ def list_scholarships(
         return bool(reg) and any(c.kind == K.REGION and c.value == reg for c in geo) and scope != "nearby"
 
     items = [s for s in items if geo_ok(s)]
-    if p:  # a profile only ever sees programs open to where the student lives, whatever place is searched
+    if p and not picked:  # by default a student sees only programs open to where they live
         facts = facts_from_user(user)
         items = [s for s in items if not outside_area(s, facts)]
     if municipality:  # what that town's web search saved, plus programs limited to the town or its province

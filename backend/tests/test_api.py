@@ -269,3 +269,15 @@ def test_filler_word_search_is_not_empty(client, db):
     db.commit()
     total = client.get("/api/scholarships").json()["total"]
     assert total >= 1 and client.get("/api/scholarships", params={"q": "scholarship"}).json()["total"] == total
+
+
+def test_own_area_by_default_but_searched_place_shows_its_programs(client):
+    ids = seed()
+    h = register(client)
+    client.put("/api/me/profile", headers=h, json=PROFILE | {"province": "Albay", "municipality": "Legazpi City"})
+    mine = {i["id"] for i in client.get("/api/scholarships", headers=h).json()["items"]}
+    assert ids["complete"] not in mine and ids["no_deadline"] in mine  # Laguna-only hidden, nationwide kept
+    laguna = {i["id"] for i in client.get("/api/scholarships", headers=h, params={"province": "Laguna"}).json()["items"]}
+    assert ids["complete"] in laguna
+    near = {i["id"] for i in client.get("/api/scholarships", headers=h, params={"scope": "province"}).json()["items"]}
+    assert ids["complete"] not in near  # "My province" chip is not a searched place
