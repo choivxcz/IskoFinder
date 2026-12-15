@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Bot, ChevronLeft, ChevronRight, MapPin, Search, SearchX, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { RowSkeleton, ScholarshipRow } from "@/components/scholarship";
 import { Button, Empty, ErrorNote } from "@/components/ui";
@@ -12,7 +12,7 @@ import { gsap, lenis, useGSAP } from "@/lib/motion";
 import type { Card, Region, Status } from "@/lib/types";
 
 type List = { items: Card[]; total: number; page: number; pageSize: number };
-type TownStatus = { state: "new" | "searching" | "cached" | "failed" | "unavailable"; town: string; province: string; found: number; lastSearchedAt: string | null; error?: string | null };
+type TownStatus = { state: "new" | "queued" | "searching" | "cached" | "failed" | "unavailable"; town: string; province: string; found: number; lastSearchedAt: string | null; error?: string | null };
 const STATUSES: Status[] = ["CLOSING_SOON", "OPEN", "ONGOING", "UPCOMING", "RENEWAL", "UNVERIFIED", "UNKNOWN", "CLOSED"];
 const SCOPES = [["", "Anywhere"], ["nearby", "My town"], ["province", "My province"], ["region", "My region"], ["national", "Nationwide only"]];
 const SORTS = [["relevance", "Best match"], ["deadline", "Deadline soonest"], ["newest", "Newest"], ["match", "My eligibility"], ["title", "A–Z"]];
@@ -137,7 +137,10 @@ function Discover() {
               : sp.get("municipality")
                 ? <Empty icon={<MapPin className="size-5" />} title={`Nothing saved for ${sp.get("municipality")} yet`}>Run a live search above, or remove the town to see province and nationwide programs.</Empty>
                 : <Empty icon={<SearchX className="size-5" />} title="Nothing matches those filters">Try a broader search or remove a filter. New scholarships are added as they&rsquo;re found.</Empty>
-            ) : <Results items={data.items} stale={loading} />}
+            ) : <>
+              <Results items={data.items} stale={loading} />
+              {sp.get("q") && data.total < 3 && <NameSearch key={`more-${sp.get("q")}`} q={sp.get("q")!} signedIn={!!user} onDone={reload} compact />}
+            </>}
           </div>
           {data && pages > 1 && (
             <nav aria-label="Pages" className="mt-8 flex items-center justify-center gap-2">
@@ -232,15 +235,16 @@ function GeoBanner({ onDone, signedIn }: { onDone: () => void; signedIn: boolean
   const prov = sp.get("province") ?? "";
   const { data: st, reload: poll } = useApi<TownStatus>(mun && prov ? `/town-search?municipality=${encodeURIComponent(mun)}&province=${encodeURIComponent(prov)}` : null);
   const [busy, setBusy] = useState(false);
-  const searching = st?.state === "searching";
+  const searching = busy || st?.state === "searching";
+  const waiting = searching || st?.state === "queued";
   const was = useRef(false);
   useEffect(() => {
-    if (was.current && !searching) onDone();
-    was.current = searching;
-    if (!searching) return;
+    if (was.current && !waiting) onDone();
+    was.current = waiting;
+    if (!waiting || busy) return;
     const t = setInterval(poll, 15000);
     return () => clearInterval(t);
-  }, [searching, poll, onDone]);
+  }, [waiting, busy, poll, onDone]);
   if (!mun || !prov || !st) return null;
   async function run() {
     setBusy(true);
@@ -252,41 +256,71 @@ function GeoBanner({ onDone, signedIn }: { onDone: () => void; signedIn: boolean
       <p className="flex items-center gap-2.5">
         <span className={`size-2 shrink-0 rounded-full bg-brand-700 ${searching ? "live-dot" : ""}`} aria-hidden />
         {searching ? <>Searching the web for scholarships in {st.town}… results appear here automatically.</>
+          : st.state === "queued" ? <>A web search for {st.town} is waiting for our next scheduled scan.</>
           : st.state === "cached" ? <><strong className="font-semibold">{st.town}</strong>&nbsp;scanned {when ?? "recently"} · {st.found} local {st.found === 1 ? "program" : "programs"} saved</>
           : st.state === "failed" ? <>The web search for {st.town} didn&rsquo;t finish. It retries within a day.</>
           : st.state === "unavailable" ? <>New town searches are paused (search limit reached). Showing saved results.</>
           : <>{st.town} hasn&rsquo;t been searched yet.</>}
       </p>
-      {st.state === "new" && signedIn && <button onClick={run} disabled={busy} className="shrink-0 text-left font-semibold underline underline-offset-2">Run live search for {st.town}</button>}
+      {(st.state === "new" || st.state === "queued") && !busy && signedIn && <button onClick={run} disabled={busy} className="shrink-0 text-left font-semibold underline underline-offset-2">Run live search for {st.town}</button>}
     </div>
   );
 }
 
-type NameStatus = { state: "new" | "searching" | "cached" | "failed" | "unavailable"; query: string; found: number; lastSearchedAt: string | null; error?: string | null };
+type NameStatus = { state: "new" | "queued" | "searching" | "cached" | "failed" | "unavailable"; query: string; found: number; lastSearchedAt: string | null; error?: string | null };
 
-/** Nothing in the index for a name (DOST, OWWA, a company…): search the web for it once, then show what was saved. */
-function NameSearch({ q, signedIn, onDone }: { q: string; signedIn: boolean; onDone: () => void }) {
+/** Web search for a name (DOST, OWWA, a company…). Full: nothing on file, so it starts by itself for signed-in users.
+ *  Compact: a few results on file; the student chooses to search for more (each search uses quota). */
+function NameSearch({ q, signedIn, onDone, compact = false }: { q: string; signedIn: boolean; onDone: () => void; compact?: boolean }) {
   const { data: st, reload: poll, setData } = useApi<NameStatus>(`/web-search?query=${encodeURIComponent(q)}`);
+  const [busy, setBusy] = useState(false);
   const started = useRef(false);
-  const searching = st?.state === "searching";
+  const searching = busy || st?.state === "searching";
+  const waiting = searching || st?.state === "queued";
+  const canStart = signedIn && !!st && (st.state === "new" || st.state === "queued");
+  const start = useCallback(() => {
+    if (started.current) return;
+    started.current = true;
+    setBusy(true);  // on serverless the request itself runs the search, so it can take a minute or two
+    api<NameStatus>("/web-search", { method: "POST", body: { query: q } })
+      .then(setData, () => setData((s) => s && { ...s, state: "failed" }))
+      .finally(() => setBusy(false));
+  }, [q, setData]);
+  useEffect(() => { if (!compact && canStart) start(); }, [compact, canStart, start]);
   const was = useRef(false);
   useEffect(() => {
-    if (signedIn && st?.state === "new" && !started.current) {
-      started.current = true;
-      api<NameStatus>("/web-search", { method: "POST", body: { query: q } }).then(setData, () => setData({ ...st, state: "failed" }));
-    }
-  }, [st, signedIn, q, setData]);
-  useEffect(() => {
-    if (was.current && !searching) onDone();
-    was.current = searching;
-    if (!searching) return;
+    if (was.current && !waiting) onDone();
+    was.current = waiting;
+    if (!waiting || busy) return;
     const t = setInterval(poll, 10000);
     return () => clearInterval(t);
-  }, [searching, poll, onDone]);
+  }, [waiting, busy, poll, onDone]);
+
+  const when = st?.lastSearchedAt ? new Date(st.lastSearchedAt).toLocaleDateString("en-PH", { month: "short", day: "numeric" }) : null;
+  if (compact) {
+    if (!st) return null;
+    const btn = "shrink-0 text-left font-semibold text-brand-700 underline-offset-2 hover:underline";
+    return (
+      <div aria-live="polite" className="mt-4 flex flex-col gap-2 rounded-md border border-line bg-wash px-4 py-3 text-[13.5px] text-ink-2 sm:flex-row sm:items-center sm:justify-between">
+        <p className="flex items-center gap-2.5">
+          {searching && <span className="live-dot size-2 shrink-0 rounded-full bg-brand-700" aria-hidden />}
+          <span>{searching ? <>Searching the web for more on &ldquo;{q}&rdquo;. New results appear here automatically.</>
+            : st.state === "cached" ? <>We last searched the web for &ldquo;{q}&rdquo; on {when ?? "a recent day"}. Everything still open from that search is listed here.</>
+            : st.state === "failed" ? <>The last web search for &ldquo;{q}&rdquo; didn&rsquo;t finish. It can be retried tomorrow.</>
+            : st.state === "unavailable" ? <>New web searches are paused (search limit reached).</>
+            : st.state === "queued" && !signedIn ? <>A web search for &ldquo;{q}&rdquo; is waiting for our next scheduled scan.</>
+            : <>Only a few programs on file match &ldquo;{q}&rdquo;. There may be more online.</>}</span>
+        </p>
+        {canStart && !searching && <button type="button" onClick={start} className={btn}>Search the web for more</button>}
+        {!signedIn && (st.state === "new" || st.state === "queued") && <Link href={`/login?next=${encodeURIComponent(`/scholarships?q=${q}`)}`} className={btn}>Sign in to search the web</Link>}
+      </div>
+    );
+  }
 
   const msg = !st ? "Checking…"
     : searching ? <>Nothing on file for &ldquo;{q}&rdquo; yet, so we&rsquo;re searching the web for it. Results appear here automatically, usually within a minute or two.</>
-    : st.state === "cached" ? (st.found ? <>The web search found {st.found} {st.found === 1 ? "program" : "programs"} for &ldquo;{q}&rdquo;, but none match your other filters.</> : <>We searched the web for &ldquo;{q}&rdquo; and found no open scholarship announcements.</>)
+    : st.state === "queued" ? <>A web search for &ldquo;{q}&rdquo; is waiting for our next scheduled scan.</>
+    : st.state === "cached" ? (st.found ? <>The web search found {st.found} {st.found === 1 ? "program" : "programs"} for &ldquo;{q}&rdquo;, but none match your other filters.</> : <>We searched the web for &ldquo;{q}&rdquo; on {when ?? "a recent day"} and found no open scholarship announcements.</>)
     : st.state === "failed" ? <>The web search for &ldquo;{q}&rdquo; didn&rsquo;t finish. It can be retried tomorrow.</>
     : st.state === "unavailable" ? <>New web searches are paused (search limit reached).</>
     : signedIn ? "Starting a web search…" : null;

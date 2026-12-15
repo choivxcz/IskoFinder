@@ -170,7 +170,7 @@ def test_town_searches_created_once_per_town(db):
 def test_town_search_reuses_saved_results_until_they_expire(db, monkeypatch):
     monkeypatch.setattr(pipeline, "run_now_if_serverless", lambda *_: None)  # the always-on scheduler setup
     first = pipeline.request_town_search(db, "pagsanjan", "Laguna")
-    assert first["state"] == "searching" and first["town"] == "Pagsanjan"
+    assert first["state"] == "queued" and first["town"] == "Pagsanjan"
     src = pipeline.town_source(db, "Pagsanjan", "Laguna", create=False)
     # what the scheduler + a successful run leave behind: one open scholarship found by this search
     long_ago = utcnow() - timedelta(days=30)
@@ -181,7 +181,7 @@ def test_town_search_reuses_saved_results_until_they_expire(db, monkeypatch):
     assert again["state"] == "cached" and again["found"] == 1 and src.next_scan_at > utcnow()  # no new AI search
     s.status = S.CLOSED  # deadline passed -> nothing saved is still useful -> search Google again
     db.commit()
-    assert pipeline.request_town_search(db, "Pagsanjan", "Laguna")["state"] == "searching"
+    assert pipeline.request_town_search(db, "Pagsanjan", "Laguna")["state"] == "queued"
 
 
 def test_interrupted_job_is_closed_and_requeued(db):
@@ -238,7 +238,7 @@ TOWN_MINUTES = 365 * 24 * 60
 def test_name_search_one_source_per_name_and_reused(db, monkeypatch):
     monkeypatch.setattr(pipeline, "run_now_if_serverless", lambda *_: None)  # the always-on scheduler setup
     first = pipeline.request_name_search(db, "  DOST ")
-    assert first["state"] == "searching" and first["query"] == "dost"
+    assert first["state"] == "queued" and first["query"] == "dost"
     assert pipeline.request_name_search(db, "dost")["query"] == "dost"
     names = [s for s in db.scalars(select(Source)) if (s.config or {}).get(pipeline.NAME_SEARCH)]
     assert len(names) == 1 and "dost scholarship" in names[0].url
@@ -275,3 +275,34 @@ def test_common_searches_queued_once_and_listed(client, db):
     db.commit()
     assert pipeline.sync_common_searches(db) == 0
     assert client.get("/api/reference/popular").json()["items"][0] == "DOST SEI"
+
+
+def test_search_state_running_vs_queued_vs_dead_job(db, monkeypatch):
+    from app.models import DiscoveryJob, JobStatus
+    monkeypatch.setattr(pipeline, "run_now_if_serverless", lambda *_: None)
+    pipeline.request_name_search(db, "ched tdp")
+    src = pipeline.name_source(db, "ched tdp", create=False)
+    job = DiscoveryJob(source_id=src.id, status=JobStatus.RUNNING)
+    db.add(job)
+    db.commit()
+    assert pipeline.town_state(db, src) == "searching"
+    job.started_at = utcnow() - timedelta(hours=1)  # killed mid-run (serverless timeout): not "searching" forever
+    db.commit()
+    assert pipeline.town_state(db, src) == "queued"
+
+
+def test_common_searches_get_more_results(db):
+    pipeline.name_source(db, "CHED")  # an older saved search with the one-off limit
+    pipeline.sync_common_searches(db)
+    for name in ("CHED", "CHED Tulong Dunong"):
+        assert pipeline.name_source(db, name, create=False).config["max_results"] == pipeline.COMMON_RESULTS
+
+
+def test_card_never_shows_a_yearly_sum_as_monthly():
+    from app.models import Benefit, BenefitKind, ProviderType, Scholarship
+    from app.serializers import card
+    s = Scholarship(id=1, title="x", status=S.OPEN, verification_status=V.PENDING, category=ProviderType.OTHER,
+                    criteria=[], periods=[], fingerprint="x", completeness=0, is_demo=False, is_lead=False)
+    for period, amount, shown in [("MONTHLY", 8000, 8000), ("YEAR", 70000, None), (None, 5000, None), ("MONTHLY", 70000, None)]:
+        s.benefits = [Benefit(kind=BenefitKind.MONTHLY_ALLOWANCE, amount=amount, period=period, description="d")]
+        assert card(s)["monthlyAllowance"] == shown, (period, amount)

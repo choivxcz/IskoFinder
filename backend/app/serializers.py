@@ -19,11 +19,16 @@ def _benefit_tags(s: Scholarship) -> list[str]:
     return sorted({b.kind.value for b in s.benefits})
 
 
+MAX_MONTHLY = 50_000  # above any published PH student stipend (graduate DOST is under this); larger is a misread period
+
+
 def card(s: Scholarship, m: StudentMatch | None = None, saved: bool = False) -> dict:
     p = s.current_period
     geo = [c.value for c in s.criteria if c.kind.value in ("PROVINCE", "MUNICIPALITY")] or \
           [REGIONS.get(c.value, (c.value,))[0] for c in s.criteria if c.kind.value == "REGION"]
-    monthly = next((b.amount for b in s.benefits if b.kind.value == "MONTHLY_ALLOWANCE" and b.amount), None)
+    # "/mo" only when the record says monthly and the figure is believable; a yearly or semester sum must never read as monthly
+    monthly = next((b.amount for b in s.benefits if b.kind.value == "MONTHLY_ALLOWANCE" and b.amount
+                    and b.period == "MONTHLY" and b.amount <= MAX_MONTHLY), None)
     return {
         "id": s.id, "title": s.title, "provider": s.provider.name if s.provider else None,
         "providerType": s.category.value, "description": s.description, "status": s.status.value,
@@ -56,7 +61,9 @@ def detail(s: Scholarship, m: StudentMatch | None = None, saved: bool = False, a
                          "isOfficial": s.provider.is_official, "description": s.provider.description} if s.provider else None,
         "eligibility": [{"id": c.id, "kind": c.kind.value, "value": c.value, "numericValue": c.numeric_value,
                          "description": c.description, "provenance": c.provenance.value, "evidence": c.evidence} for c in s.criteria],
-        "benefitItems": [{"id": b.id, "kind": b.kind.value, "amount": b.amount, "period": b.period, "description": b.description,
+        "benefitItems": [{"id": b.id, "kind": b.kind.value, "amount": b.amount, "description": b.description,
+                          # an implausible monthly figure is shown without a period; its quote (evidence) stays for checking
+                          "period": None if b.period == "MONTHLY" and (b.amount or 0) > MAX_MONTHLY else b.period,
                           "provenance": b.provenance.value, "evidence": b.evidence} for b in s.benefits],
         "requirements": [{"id": r.id, "name": r.name, "description": r.description, "provenance": r.provenance.value}
                          for r in s.requirements],

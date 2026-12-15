@@ -474,10 +474,15 @@ def town_due(db: Session, src: Source) -> bool:
 
 
 def town_state(db: Session, src: Source) -> str:
-    running = db.scalar(select(DiscoveryJob.id).where(DiscoveryJob.source_id == src.id, DiscoveryJob.status == JobStatus.RUNNING))
-    if running or (src.enabled and (src.next_scan_at is None or src.next_scan_at <= utcnow())):
+    """searching: a job is running now. queued: due, waiting for a run (a signed-in request starts it on serverless).
+    A job "running" for over 15 minutes was killed mid-way (serverless timeout) and no longer counts."""
+    running = db.scalar(select(DiscoveryJob.id).where(DiscoveryJob.source_id == src.id, DiscoveryJob.status == JobStatus.RUNNING,
+                                                      DiscoveryJob.started_at > utcnow() - timedelta(minutes=15)))
+    if running:
         return "searching"
-    return "cached" if src.last_success_at else ("failed" if src.last_scan_at else "searching")
+    if src.enabled and (src.next_scan_at is None or src.next_scan_at <= utcnow()):
+        return "queued"
+    return "cached" if src.last_success_at else ("failed" if src.last_scan_at else "new")
 
 
 def run_now_if_serverless(db: Session, src: Source) -> None:
@@ -495,7 +500,7 @@ def request_town_search(db: Session, municipality: str, province: str) -> dict:
     src = town_source(db, municipality, province)
     if not src:
         return {"state": "unavailable", "town": town_name(municipality), "province": province}
-    if town_state(db, src) != "searching" and town_due(db, src):
+    if town_state(db, src) not in ("searching", "queued") and town_due(db, src):
         src.enabled, src.next_scan_at = True, utcnow()  # the scheduler picks it up within a minute
     db.commit()
     run_now_if_serverless(db, src)
@@ -516,7 +521,7 @@ def name_key(query: str) -> str:
     return " ".join(re.sub(r"[^\w .&'-]", " ", query).split()).lower()[:60]
 
 
-def name_source(db: Session, query: str, *, create: bool = True) -> Source | None:
+def name_source(db: Session, query: str, *, create: bool = True, max_results: int = 6) -> Source | None:
     """The WEB_SEARCH source for a scholarship, company, agency or organisation name a student searched for and we had
     nothing on. Only the name is stored, never who asked. None when the cap is reached (protects the search quota)."""
     key = name_key(query)
@@ -527,7 +532,7 @@ def name_source(db: Session, query: str, *, create: bool = True) -> Source | Non
         return src
     src = Source(name=f"Name search: {key}", kind=SourceKind.WEB_SEARCH, category=ProviderType.OTHER,
                  url=f"{key} scholarship program Philippines application requirements {date.today().year}",
-                 config={NAME_SEARCH: key, "max_results": 6}, interval_minutes=TOWN_INTERVAL)
+                 config={NAME_SEARCH: key, "max_results": max_results}, interval_minutes=TOWN_INTERVAL)
     db.add(src)
     db.flush()
     return src
@@ -544,7 +549,7 @@ def request_name_search(db: Session, query: str) -> dict:
     src = name_source(db, query)
     if not src:
         return {"state": "unavailable", "query": name_key(query), "found": 0}
-    if town_state(db, src) != "searching" and town_due(db, src):
+    if town_state(db, src) not in ("searching", "queued") and town_due(db, src):
         src.enabled, src.next_scan_at = True, utcnow()
     db.commit()
     run_now_if_serverless(db, src)
@@ -557,17 +562,22 @@ COMMON_SEARCHES = [
     "DOST SEI", "CHED", "UniFAST TES", "OWWA", "TESDA", "SM Foundation", "Landbank Gawad Patnubay",
     "Gokongwei Brothers Foundation", "Megaworld Foundation", "Metrobank Foundation", "Aboitiz Foundation",
     "Ayala Foundation", "Security Bank Foundation", "Cebuana Lhuillier", "GSIS",
+    # CHED runs several programs whose pages rarely rank for plain "CHED" (the Merit program crowds them out)
+    "CHED Tulong Dunong", "CHED TDP", "CHED BPMSP", "UniFAST TDP",
 ]
+COMMON_RESULTS = 10  # popular names get more web results than a one-off student search (6)
 
 
 def sync_common_searches(db: Session) -> int:
     """Daily: queue each common name once, and again only when everything it found has expired (as for towns)."""
     queued = 0
     for name in COMMON_SEARCHES:
-        src = name_source(db, name)
+        src = name_source(db, name, max_results=COMMON_RESULTS)
         if not src:
             break  # name-search cap reached
-        if src.enabled and src.last_scan_at and town_state(db, src) != "searching" and town_due(db, src):
+        if (src.config or {}).get("max_results", 0) < COMMON_RESULTS:  # saved before the limit was raised
+            src.config = {**src.config, "max_results": COMMON_RESULTS}
+        if src.enabled and src.last_scan_at and town_state(db, src) not in ("searching", "queued") and town_due(db, src):
             src.next_scan_at = utcnow()
             queued += 1
         elif not src.last_scan_at:
@@ -588,7 +598,7 @@ def sync_town_searches(db: Session) -> int:
         if not src:
             break  # shortcut: cap reached, remaining towns wait; raise TOWN_SEARCH_LIMIT with a paid quota
         src.interval_minutes = TOWN_INTERVAL
-        if src.enabled and town_state(db, src) != "searching" and town_due(db, src):
+        if src.enabled and town_state(db, src) not in ("searching", "queued") and town_due(db, src):
             src.next_scan_at = utcnow()
             queued += 1
     db.commit()
