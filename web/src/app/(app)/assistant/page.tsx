@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, Info, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowRight, ArrowUp, ShieldCheck, UserRound } from "lucide-react";
 import { StatusBadge } from "@/components/scholarship";
 import { DemoBadge } from "@/components/ui";
 import { ApiError, api, useApi } from "@/lib/api";
@@ -11,7 +11,7 @@ import { gsap, useGSAP } from "@/lib/motion";
 import type { Profile, Status } from "@/lib/types";
 
 type Citation = { id: number; title: string; provider: string | null; status: Status; closes_on: string | null; verification: string; source_url: string | null; is_demo: boolean };
-type Reply = { answer: string; citations: Citation[]; follow_ups: string[]; mode: "llm" | "retrieval" };
+type Reply = { answer: string; citations: Citation[]; follow_ups: string[]; mode: "llm" | "builtin" };
 type Msg = { role: "user" | "assistant"; content: string; reply?: Reply; error?: boolean };
 
 const STARTERS: [string, string[]][] = [
@@ -71,13 +71,6 @@ export default function AssistantPage() {
           <span className="hidden items-center gap-1.5 text-[12.5px] text-ink-2 sm:inline-flex"><ShieldCheck className="size-3.5 text-brand-700" />Answers only from records on file</span>
         </div>
 
-        {last?.mode === "retrieval" && (
-          <div role="status" className="mb-6 flex gap-2.5 rounded-md border border-info-line bg-info-bg p-3 text-[13.5px] text-info">
-            <Info className="mt-0.5 size-4 shrink-0" />
-            <p><strong className="font-semibold">Search-only mode.</strong> The AI writer is unavailable, so these answers are matching records from our index, not a written reply.</p>
-          </div>
-        )}
-
         {msgs.length === 0 ? (
           <div className="flex-1 py-2">
             <p className="max-w-xl text-[15.5px] leading-relaxed text-ink-2">
@@ -121,7 +114,7 @@ export default function AssistantPage() {
                     {m.reply.follow_ups.map((f) => <FollowUp key={f} q={f} onClick={() => send(f)} />)}
                   </div>
                 )}
-                {m.reply?.mode === "llm" && <p className="mt-3 font-mono text-[11px] text-muted">AI-written from our records · confirm dates and rules on the provider&rsquo;s page</p>}
+                {m.reply && <p className="mt-3 font-mono text-[11px] text-muted">{m.reply.mode === "llm" ? "AI-written" : "Written by IskolarFinder\u2019s built-in assistant"} from our records · confirm dates and rules on the provider&rsquo;s page</p>}
               </div>
             ))}
             {busy && (
