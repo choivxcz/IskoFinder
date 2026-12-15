@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Download, Lock, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { FinancialFields, LocationFields, SchoolFields, financialBody, profileBody, toFinancial, toForm, type FinancialForm, type ProfileForm } from "@/components/profile";
-import { Button, Card, ErrorNote, Field, Input, Select, Skeleton, Toggle } from "@/components/ui";
+import { Button, ErrorNote, Field, Input, Select, Skeleton, Toggle } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { ApiError, api, useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -13,13 +13,18 @@ import type { Profile } from "@/lib/types";
 
 type Prefs = { notify_new_match: boolean; notify_deadlines: boolean; notify_status_changes: boolean; notify_nearby: boolean; channel_email: boolean; channel_push: boolean; deadline_reminder_days: number; pushDevices: number };
 
+const PARTS = [["profile", "Profile"], ["financial", "Financial details"], ["notifications", "Notifications"], ["data", "Your data"]];
+
 export default function SettingsPage() {
   const { data: p, error, reload, setData } = useApi<Profile>("/me/profile");
   if (error) return <ErrorNote error={error} onRetry={reload} />;
   return (
-    <div className="mx-auto max-w-3xl">
-      <PageHeader kicker="Your account" title="Profile & settings" sub="Changes re-check your matches straight away." />
-      {!p ? <Skeleton className="h-96" /> : <div className="space-y-8">
+    <div>
+      <PageHeader kicker="Your account" title="Profile & settings" sub="Changes to your profile re-check every match straight away." />
+      <nav aria-label="Settings sections" className="scrollbar-none -mt-2 mb-8 flex gap-1 overflow-x-auto">
+        {PARTS.map(([k, l]) => <a key={k} href={`#${k}`} className="shrink-0 rounded-md px-3 py-1.5 text-[13.5px] font-medium text-ink-2 hover:bg-wash hover:text-ink">{l}</a>)}
+      </nav>
+      {!p ? <Skeleton className="h-96" /> : <div>
         <ProfileCard p={p} onSaved={setData} />
         <FinancialCard p={p} onSaved={setData} />
         <PrefsCard />
@@ -29,13 +34,15 @@ export default function SettingsPage() {
   );
 }
 
-function Section({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
+function Section({ id, title, sub, children }: { id: string; title: string; sub?: string; children: React.ReactNode }) {
   return (
-    <Card className="p-6 md:p-8">
-      <h2 className="text-[22px] leading-tight">{title}</h2>
-      {sub && <p className="mt-1 text-[15px] text-muted">{sub}</p>}
-      <div className="mt-6">{children}</div>
-    </Card>
+    <section id={id} aria-labelledby={`${id}-h`} className="grid scroll-mt-24 gap-6 border-t border-line py-10 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-12">
+      <div>
+        <h2 id={`${id}-h`} className="text-[20px] leading-tight">{title}</h2>
+        {sub && <p className="mt-2 text-[14px] leading-relaxed text-muted">{sub}</p>}
+      </div>
+      <div className="max-w-[640px]">{children}</div>
+    </section>
   );
 }
 
@@ -53,7 +60,7 @@ function ProfileCard({ p, onSaved }: { p: Profile; onSaved: (p: Profile) => void
   }
   const fe = err?.fields ?? {};
   return (
-    <Section title="Your profile">
+    <Section id="profile" title="Profile" sub="Your location, school and grades decide which rules you meet. Birth date is used for age limits only.">
       <form onSubmit={save} className="space-y-8">
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Full name" error={fe.full_name} className="sm:col-span-2">{(id) => <Input id={id} value={f.full_name} onChange={(e) => set({ full_name: e.target.value })} />}</Field>
@@ -89,10 +96,10 @@ function FinancialCard({ p, onSaved }: { p: Profile; onSaved: (p: Profile) => vo
     catch (e) { toast((e as ApiError).message, "error"); } finally { setBusy(false); }
   }
   return (
-    <Section title="Financial details" sub="Optional. Stored encrypted and used only to check income limits and special categories.">
+    <Section id="financial" title="Financial details" sub="Optional. Stored encrypted and used only to check income limits and special categories. Never shared with providers or sent to the assistant.">
       {consented && <p className="mb-5 flex items-center gap-2 text-sm text-ok"><Lock className="size-4" />Consent given {fmtDate(p.sensitiveConsentAt)}</p>}
       {!open ? <Button variant="secondary" onClick={() => setOpen(true)}>Add financial details</Button> : <>
-        {!consented && <p className="mb-5 rounded-xl bg-wash p-4 text-sm text-ink-2">Saving this means you agree to let IskolarFinder process it for matching. It is never shared with providers or sent to the AI assistant.</p>}
+        {!consented && <p className="mb-5 border-l-2 border-brand-200 pl-4 text-sm leading-relaxed text-ink-2">Saving this means you agree to let IskolarFinder process it for matching. It is never shared with providers or sent to the AI assistant.</p>}
         <FinancialFields f={f} set={(x) => setF((o) => ({ ...o, ...x }))} />
         <div className="mt-6 flex flex-wrap gap-2">
           <Button loading={busy} onClick={save}>{consented ? "Save changes" : "Agree and save"}</Button>
@@ -115,7 +122,7 @@ function PrefsCard() {
   }
   if (!data) return <Skeleton className="h-64" />;
   return (
-    <Section title="Notifications">
+    <Section id="notifications" title="Notifications" sub="Choose what reaches you, and how early deadline reminders come.">
       <div className="divide-y divide-line">
         <Toggle label="New matches" description="A scholarship you qualify for is found." checked={data.notify_new_match} onChange={(v) => put({ notify_new_match: v })} />
         <Toggle label="Nearby scholarships" description="New programs for your town or province, even partial matches." checked={data.notify_nearby} onChange={(v) => put({ notify_nearby: v })} />
@@ -154,9 +161,9 @@ function DataCard({ email }: { email: string }) {
     catch (e) { toast((e as ApiError).message, "error"); setBusy(false); }
   }
   return (
-    <Section title="Your data" sub="Your rights under the Data Privacy Act of 2012.">
+    <Section id="data" title="Your data" sub="Your rights under the Data Privacy Act of 2012: get a copy of everything, or delete it.">
       <Button variant="secondary" onClick={exportData}><Download className="size-4" />Download my data</Button>
-      <div className="mt-8 rounded-2xl border border-bad/25 p-5">
+      <div className="mt-8 rounded-xl border border-bad-line bg-bad-bg/40 p-5">
         <p className="font-semibold text-bad">Delete account</p>
         <p className="mt-1 text-sm text-muted">Removes your profile, financial details, saved scholarships, applications and notifications. This can&rsquo;t be undone.</p>
         <Field label={`Type ${email} to confirm`} className="mt-4">{(id) => <Input id={id} value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoComplete="off" />}</Field>

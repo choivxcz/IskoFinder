@@ -4,55 +4,64 @@
 /* IskolarFinder design system: warm editorial edtech (design-references/DESIGN_SPECIFICATION.md).
    Ivory canvas, white surfaces, forest green brand, semantic pairs that pass WCAG AA. */
 @theme {
-  --color-ink: #181a18;
-  --color-ink-2: #4e544e;
-  --color-muted: #666c65;
-  --color-line: #e4dfd5;
-  --color-line-2: #cfc8ba;
-  --color-canvas: #faf8f4;
+  /* Ink: charcoal with a green undertone. muted is #737C73 nudged darker to pass WCAG AA on ivory. */
+  --color-ink: #202923;
+  --color-ink-2: #46504a;
+  --color-muted: #66706a;
+  --color-line: #e7e9e2;
+  --color-line-2: #d5d9cf;
+  /* Ground: warm ivory canvas, white surfaces, muted sage secondary surfaces. */
+  --color-canvas: #f8f7f2;
   --color-surface: #ffffff;
-  --color-wash: #f3efe6;
-  --color-subtle: #eae4d7;
+  --color-wash: #f0f2ec;
+  --color-subtle: #e4e8de;
 
-  /* Forest green: primary actions, active states, brand mark. */
-  --color-brand-50: #e8f0eb;
-  --color-brand-100: #d3e4d9;
-  --color-brand-200: #b9d9c5;
-  --color-brand-500: #2a6447;
-  --color-brand-600: #1d5037;
-  --color-brand-700: #153e2b;
-  --color-brand-900: #0e2b1e;
+  /* Forest green: primary actions, active states, the brand mark. Never a page background. */
+  --color-brand-50: #e9f1ec;
+  --color-brand-100: #d5e5db;
+  --color-brand-200: #b8d3c3;
+  --color-brand-500: #2b6b56;
+  --color-brand-600: #1f5c49;
+  --color-brand-700: #174c3c;
+  --color-brand-900: #10382d;
 
-  /* Semantic pairs: background / ink / border. */
-  --color-ok: #14472d;    --color-ok-bg: #e6f2ea;   --color-ok-line: #b9d9c5;
-  --color-info: #1e4663;  --color-info-bg: #ebf1f5; --color-info-line: #c4d6e3;
-  --color-warn: #8a530b;  --color-warn-bg: #fdf5e3; --color-warn-line: #ead3a1;
-  --color-lead: #5c4932;  --color-lead-bg: #f4efe6; --color-lead-line: #dfd3c0;
-  --color-neutral: #4e544e; --color-neutral-bg: #f0ede6; --color-neutral-line: #dcd6ca;
-  --color-bad: #992626;   --color-bad-bg: #fcecec;  --color-bad-line: #ecc2c2;
+  /* Semantic pairs: text / background / border. Text values pass AA on their background. */
+  --color-ok: #1d6b48;    --color-ok-bg: #e7f3ec;   --color-ok-line: #bcdcc9;
+  --color-info: #2a4f63;  --color-info-bg: #ecf2f4; --color-info-line: #c6d7df;
+  --color-warn: #8a5a14;  --color-warn-bg: #fbf3e4; --color-warn-line: #ebd3a6;
+  --color-lead: #5c4b34;  --color-lead-bg: #f5f0e6; --color-lead-line: #e0d5c2;
+  --color-neutral: #46504a; --color-neutral-bg: #eef0ea; --color-neutral-line: #d9ddd3;
+  --color-bad: #a63d3d;   --color-bad-bg: #fbeded;  --color-bad-line: #edc5c5;
+  /* Fills for bars and dots, where the brighter brand-spec values read better than text tones. */
+  --color-ok-fill: #25845a; --color-warn-fill: #c58b32; --color-bad-fill: #c65353;
 
   /* Legacy aliases mapped onto the semantic set. */
-  --color-teal-50: #ebf1f5; --color-teal-100: #c4d6e3; --color-teal-500: #1e4663; --color-teal-600: #1e4663; --color-teal-700: #1e4663;
-  --color-amber: #8a530b; --color-amber-bg: #fdf5e3;
-  --color-gold: #8a530b; --color-gold-500: #8a530b; --color-gold-bg: #fdf5e3;
-  --color-vermilion: #992626;
+  --color-teal-50: #ecf2f4; --color-teal-100: #c6d7df; --color-teal-500: #2a4f63; --color-teal-600: #2a4f63; --color-teal-700: #2a4f63;
+  --color-amber: #8a5a14; --color-amber-bg: #fbf3e4;
+  --color-gold: #8a5a14; --color-gold-500: #8a5a14; --color-gold-bg: #fbf3e4;
+  --color-vermilion: #a63d3d;
 
   --font-display: var(--font-serif), Georgia, serif;
-  --font-sans: var(--font-jakarta), system-ui, sans-serif;
-  --font-mono: var(--font-jb), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-geist), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 
-  --radius-sm: 8px;   /* buttons */
-  --radius-md: 10px;  /* inputs */
+  --radius-sm: 7px;   /* buttons, chips */
+  --radius-md: 8px;   /* inputs */
   --radius-lg: 10px;
-  --radius-xl: 12px;  /* cards, drawers */
-  --radius-2xl: 16px; /* hero preview */
-  --radius-3xl: 20px;
+  --radius-xl: 12px;  /* panels, dialogs */
+  --radius-2xl: 14px;
+  --radius-3xl: 18px;
 
-  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-in-out-quart: cubic-bezier(0.76, 0, 0.24, 1);
-  --shadow-card: 0 1px 2px rgb(24 26 24 / 0.03);
-  --shadow-lift: 0 8px 24px -4px rgb(21 62 43 / 0.07), 0 2px 6px rgb(24 26 24 / 0.03);
-  --shadow-pop: 0 8px 24px -4px rgb(21 62 43 / 0.1), 0 2px 6px rgb(24 26 24 / 0.04);
+  /* Motion: strong ease-out for UI, ease-in-out for on-screen movement, drawer curve for sheets. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-quart: cubic-bezier(0.77, 0, 0.175, 1);
+
+  --shadow-card: 0 1px 2px rgb(32 41 35 / 0.04);
+  --shadow-lift: 0 10px 28px -8px rgb(16 56 45 / 0.12), 0 2px 6px rgb(32 41 35 / 0.04);
+  --shadow-pop: 0 14px 36px -10px rgb(16 56 45 / 0.18), 0 2px 6px rgb(32 41 35 / 0.05);
 }
 
 @layer base {
@@ -64,10 +73,11 @@
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
-  h1, h2, .font-display { font-family: var(--font-display); font-weight: 500 !important; letter-spacing: -0.02em; }
+  h1, h2, .font-display { font-family: var(--font-display); font-weight: 500 !important; letter-spacing: -0.018em; text-wrap: balance; }
   h3 { letter-spacing: -0.01em; }
+  p { text-wrap: pretty; }
   :focus-visible { outline: 2px solid var(--color-brand-700); outline-offset: 2px; border-radius: 6px; }
-  ::selection { background: #d3e4d9; }
+  ::selection { background: #d5e5db; }
   .tnum, .font-mono { font-variant-numeric: tabular-nums; }
 }
 
@@ -82,8 +92,17 @@
   }
   .draw-underline { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 260ms var(--ease-out-quint); }
   .draw-underline:hover { background-size: 100% 1px; }
-  .skeleton { background: linear-gradient(90deg, #eae4d7 0%, #f3efe6 50%, #eae4d7 100%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
-  .eyebrow { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.07em; text-transform: uppercase; }
+  .skeleton { background: linear-gradient(90deg, #e9ece4 0%, #f3f5ef 50%, #e9ece4 100%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
+  /* Underline that draws in from the left on hover. */
+  .link-draw { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 220ms var(--ease-out); }
+  @media (hover: hover) and (pointer: fine) { .link-draw:hover { background-size: 100% 1px; } }
+  .eyebrow { font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; }
+  /* Two-tone heading (Linear, Stripe): the claim in ink, the qualifier quieter. */
+  .quiet { color: var(--color-muted); }
+  /* Ledger rails: hairlines on the content edges of a landing section. */
+  .rails { position: relative; }
+  .rails::before, .rails::after { content: ""; position: absolute; top: 0; bottom: 0; width: 1px; background: var(--color-line); pointer-events: none; }
+  .rails::before { left: 0; } .rails::after { right: 0; }
   /* Newspaper rules: a heavy line over a thin one. */
   .rule-double { border-top: 3px solid var(--color-ink); box-shadow: inset 0 4px 0 var(--color-canvas), inset 0 5px 0 var(--color-ink); }
   .dropcap::first-letter { font-family: var(--font-display); float: left; font-size: 3.6em; line-height: 0.85; padding: 0.06em 0.1em 0 0; }
@@ -100,7 +119,7 @@
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
-@keyframes pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 rgb(21 62 43 / 0.4); } 50% { box-shadow: 0 0 0 6px rgb(21 62 43 / 0); } }
+@keyframes pulse-dot { 0%, 100% { box-shadow: 0 0 0 0 rgb(23 76 60 / 0.4); } 50% { box-shadow: 0 0 0 6px rgb(23 76 60 / 0); } }
 .animate-rise { animation: rise 420ms var(--ease-out-quint) both; }
 .animate-pop { animation: pop 380ms var(--ease-out-quint); }
 .live-dot { animation: pulse-dot 2.4s ease-in-out infinite; }

@@ -30,11 +30,11 @@ export function ScoreRing({ value, size = 44, stroke = 4, tone = "teal", label =
   useGSAP(() => {
     gsap.fromTo(ref.current, { strokeDashoffset: c }, { strokeDashoffset: c * (1 - value / 100), duration: 0.9, ease: "expo.out", delay: 0.05 });
   }, { dependencies: [value] });
-  const color = { teal: "#2e6670", green: "#2e6b3f", amber: "#b8801f", red: "#c8402a", gray: "#a79c87", blue: "#2e5480", brand: "#1e4a33" }[tone] ?? "#1e4a33";
+  const color = { teal: "#2a4f63", green: "#25845a", amber: "#c58b32", red: "#c65353", gray: "#a3aba3", blue: "#2a4f63", brand: "#174c3c" }[tone] ?? "#174c3c";
   return (
     <div className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }} role="img" aria-label={`${Math.round(value)}% of requirements met`}>
       <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#e2d9c8" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#e4e8de" strokeWidth={stroke} />
         <circle ref={ref} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - value / 100)} />
       </svg>
@@ -76,7 +76,7 @@ export function SaveButton({ id, saved, onChange, className = "" }: { id: number
 }
 
 
-const SEG: Record<string, string> = { MATCH: "bg-ok", VERIFY: "bg-warn", MISSING: "bg-line-2", NO_MATCH: "bg-bad" };
+const SEG: Record<string, string> = { MATCH: "bg-ok-fill", VERIFY: "bg-warn-fill", MISSING: "bg-line-2", NO_MATCH: "bg-bad-fill" };
 
 /** Segmented rule readiness bar: one segment per checkable rule, coloured by outcome, with a summary on hover or focus. */
 export function MatchRuler({ checks, className = "", popover = true }: { checks: CheckT[]; className?: string; popover?: boolean }) {
@@ -89,7 +89,7 @@ export function MatchRuler({ checks, className = "", popover = true }: { checks:
       </div>
       {popover && (
         <div role="tooltip" className="pointer-events-none absolute top-full right-0 z-30 mt-2 w-52 rounded-xl border border-line bg-surface p-3 text-[12.5px] opacity-0 shadow-[var(--shadow-pop)] transition-opacity duration-150 group-hover/ruler:opacity-100 group-focus-visible/ruler:opacity-100">
-          {([["Met", n("MATCH"), "bg-ok"], ["Need info", n("MISSING"), "bg-line-2"], ["To verify", n("VERIFY"), "bg-warn"], ["Not met", n("NO_MATCH"), "bg-bad"]] as const).map(([k, v, c]) => (
+          {([["Met", n("MATCH"), "bg-ok-fill"], ["Need info", n("MISSING"), "bg-line-2"], ["To verify", n("VERIFY"), "bg-warn-fill"], ["Not met", n("NO_MATCH"), "bg-bad-fill"]] as const).map(([k, v, c]) => (
             <p key={k} className="flex items-center justify-between py-0.5"><span className="flex items-center gap-2 text-ink-2"><span className={`size-2 rounded-full ${c}`} />{k}</span><span className="font-mono">{v}</span></p>
           ))}
         </div>
@@ -127,14 +127,14 @@ function trust(s: Card) {
   return s.isDemo ? <DemoBadge /> : s.isLead && !verified ? <LeadBadge /> : verified ? <Badge tone="green"><ShieldCheck className="size-3" />Verified</Badge> : null;
 }
 
-function moneyOf(s: Card) {
+export function moneyOf(s: Card) {
   return [
     s.monthlyAllowance ? `${peso(s.monthlyAllowance)}/mo stipend` : null,
     ...s.benefits.filter((b) => b !== "OTHER" && (b !== "MONTHLY_ALLOWANCE" || !s.monthlyAllowance)).map((b) => BENEFIT[b]),
   ].filter(Boolean).slice(0, 3);
 }
 
-function DeadlineChip({ s }: { s: Card }) {
+export function DeadlineChip({ s }: { s: Card }) {
   const days = daysUntil(s.closesOn);
   const urgent = days !== null && days >= 0 && days <= 7;
   return (

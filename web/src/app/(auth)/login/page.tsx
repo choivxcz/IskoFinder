@@ -12,9 +12,13 @@ function LoginForm() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState<{ message: string } | null>(null);
+  const [fe, setFe] = useState<{ email?: string; password?: string }>({});
   const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const bad = { email: /^\S+@\S+\.\S+$/.test(email.trim()) ? undefined : "Enter the email you registered with.", password: password ? undefined : "Enter your password." };
+    setFe(bad);
+    if (bad.email || bad.password) return;
     setBusy(true);
     setErr(null);
     try {
@@ -29,8 +33,8 @@ function LoginForm() {
   return (
     <form onSubmit={submit} className="space-y-5" noValidate>
       <ErrorNote error={err} />
-      <Field label="Email">{(id) => <Input id={id} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
-      <Field label="Password">{(id) => <Input id={id} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+      <Field label="Email" error={fe.email}>{(id) => <Input id={id} type="email" autoComplete="email" required value={email} aria-invalid={!!fe.email} onChange={(e) => setEmail(e.target.value)} />}</Field>
+      <Field label="Password" error={fe.password}>{(id) => <Input id={id} type="password" autoComplete="current-password" required value={password} aria-invalid={!!fe.password} onChange={(e) => setPassword(e.target.value)} />}</Field>
       <Button type="submit" size="lg" className="w-full" loading={busy}>Sign in</Button>
     </form>
   );
@@ -39,8 +43,8 @@ function LoginForm() {
 export default function LoginPage() {
   return (
     <>
-      <p className="eyebrow text-muted">Sign in</p>
-      <h1 className="mt-2 text-[32px] leading-tight md:text-[36px]">Welcome <em>back</em>.</h1>
+      <p className="eyebrow text-brand-700">Sign in</p>
+      <h1 className="mt-3 text-[34px] leading-[1.08] md:text-[40px]">Welcome <em className="text-brand-700">back</em>.</h1>
       <p className="mt-3 mb-8 border-b border-line pb-6 text-ink-2">Sign in to see your matches and deadlines.</p>
       <Suspense><LoginForm /></Suspense>
       <p className="mt-6 text-sm text-muted">New here? <Link href="/register" className="font-semibold text-brand-700 hover:underline">Create a profile</Link></p>

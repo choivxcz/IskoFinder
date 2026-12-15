@@ -18,7 +18,7 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button(
   { variant = "primary", size = "md", loading, className = "", children, disabled, ...p }, ref) {
   return (
     <button ref={ref} disabled={disabled || loading} {...p}
-      className={`pressable inline-flex select-none items-center justify-center rounded-sm font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-55 ${BTN[variant]} ${SIZE[size]} ${className}`}>
+      className={`pressable inline-flex select-none items-center justify-center rounded-md font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-55 ${BTN[variant]} ${SIZE[size]} ${className}`}>
       {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}
       {children}
     </button>
@@ -28,7 +28,7 @@ export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button(
 export function ButtonLink({ href, variant = "primary", size = "md", className = "", children, ...p }:
   { href: string; variant?: BtnVariant; size?: keyof typeof SIZE; className?: string; children: React.ReactNode } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, "href">) {
   const external = href.startsWith("http");
-  const cls = `pressable inline-flex select-none items-center justify-center rounded-sm font-semibold whitespace-nowrap ${BTN[variant]} ${SIZE[size]} ${className}`;
+  const cls = `pressable inline-flex select-none items-center justify-center rounded-md font-semibold whitespace-nowrap ${BTN[variant]} ${SIZE[size]} ${className}`;
   return external
     ? <a href={href} target="_blank" rel="noopener noreferrer" className={cls} {...p}>{children}</a>
     : <Link href={href} className={cls} {...p}>{children}</Link>;
@@ -42,7 +42,7 @@ const TONE: Record<string, string> = {
 };
 export function Badge({ tone = "gray", children, dot, className = "", title }: { tone?: string; children: React.ReactNode; dot?: boolean; className?: string; title?: string }) {
   return (
-    <span title={title} className={`inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-[12px] font-medium whitespace-nowrap ${TONE[tone] ?? TONE.gray} ${className}`}>
+    <span title={title} className={`inline-flex h-[22px] items-center gap-1.5 rounded-[5px] border px-2 text-[12px] font-medium whitespace-nowrap ${TONE[tone] ?? TONE.gray} ${className}`}>
       {dot && <span className="size-1.5 rounded-full bg-current" aria-hidden />}
       {children}
     </span>
@@ -50,7 +50,7 @@ export function Badge({ tone = "gray", children, dot, className = "", title }: {
 }
 
 export function Card({ className = "", children, ...p }: React.HTMLAttributes<HTMLDivElement>) {
-  return <div className={`rounded-xl border border-line bg-surface shadow-[var(--shadow-card)] ${className}`} {...p}>{children}</div>;
+  return <div className={`rounded-xl border border-line bg-surface ${className}`} {...p}>{children}</div>;
 }
 
 export function Skeleton({ className = "" }: { className?: string }) {
@@ -97,10 +97,10 @@ export function Toggle({ checked, onChange, label, description }: { checked: boo
 
 export function Empty({ icon, title, children, action }: { icon?: React.ReactNode; title: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center rounded-xl border border-dashed border-line-2 bg-surface/60 px-6 py-14 text-center">
-      {icon && <div className="mb-4 grid size-11 place-items-center rounded-full bg-wash text-ink-2">{icon}</div>}
+    <div className="flex flex-col items-start rounded-xl border border-line bg-surface px-6 py-10 sm:px-8">
+      {icon && <div className="mb-4 grid size-10 place-items-center rounded-md bg-wash text-brand-700">{icon}</div>}
       <h3 className="font-display text-[22px] leading-tight font-medium">{title}</h3>
-      {children && <p className="mt-1.5 max-w-md text-[15px] text-muted">{children}</p>}
+      {children && <p className="mt-2 max-w-lg text-[15px] leading-relaxed text-ink-2">{children}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
   );

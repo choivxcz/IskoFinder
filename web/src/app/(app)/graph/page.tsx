@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { forceCenter, forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY, type SimulationLinkDatum, type SimulationNodeDatum } from "d3-force";
-import { ArrowRight, Lightbulb, Maximize2, X } from "lucide-react";
+import { ArrowRight, Lightbulb, Maximize2, Minus, Plus, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
 import { StatusBadge } from "@/components/scholarship";
 import { ButtonLink, ErrorNote, Skeleton } from "@/components/ui";
@@ -16,14 +16,14 @@ type Insight = { kind: string; title: string; description: string; scholarshipId
 type G = { nodes: N[]; edges: E[]; insights: Insight[] };
 
 const TYPES: Record<string, { label: string; color: string }> = {
-  student: { label: "You", color: "#133487" },
-  scholarship: { label: "Scholarship", color: "#0f8c84" },
-  provider: { label: "Provider", color: "#b84a0c" },
-  region: { label: "Region", color: "#2655c9" },
-  province: { label: "Province", color: "#5b7fd8" },
-  municipality: { label: "Town", color: "#8ea6e6" },
-  course: { label: "Course", color: "#9a5b00" },
-  level: { label: "Level", color: "#66728a" },
+  student: { label: "You", color: "#202923" },
+  scholarship: { label: "Scholarship", color: "#174c3c" },
+  provider: { label: "Provider", color: "#c58b32" },
+  region: { label: "Region", color: "#2a4f63" },
+  province: { label: "Province", color: "#4f7d91" },
+  municipality: { label: "Town", color: "#8fb0bd" },
+  course: { label: "Course", color: "#9c5a3c" },
+  level: { label: "Level", color: "#737c73" },
 };
 const W = 1000, H = 680;
 const radius = (n: N) => n.type === "student" ? 16 : n.type === "scholarship" ? 7 + Math.min(n.degree, 8) * 0.6 : 5 + Math.min(n.degree, 12) * 0.5;
@@ -132,18 +132,37 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
   }
 
   const counts = Object.fromEntries(Object.keys(TYPES).map((t) => [t, nodes.filter((n) => n.type === t).length]));
+  const zoom = (f: number) => setView((v) => {
+    const k = Math.min(4, Math.max(0.4, v.k * f));
+    return { k, x: W / 2 - ((W / 2 - v.x) * k) / v.k, y: H / 2 - ((H / 2 - v.y) * k) / v.k }; // zoom about the centre
+  });
+  const links = picked ? edges.flatMap((e) => {
+    const a = e.source as N, b = e.target as N;
+    return a.id === picked.id ? [[b, e.type] as const] : b.id === picked.id ? [[a, e.type] as const] : [];
+  }) : [];
+  function find(q: string) {
+    const n = nodes.find((x) => x.label.toLowerCase().includes(q.trim().toLowerCase()));
+    if (!n) return false;
+    setInsight(null); setPicked(n);
+    if (n.x != null) setView((v) => ({ ...v, x: W / 2 - n.x! * v.k, y: H / 2 - n.y! * v.k }));
+    return true;
+  }
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
-      <div className="relative overflow-hidden rounded-3xl border border-line bg-surface">
+      <div className="relative overflow-hidden rounded-xl border border-line bg-surface">
         <div className="absolute top-3 left-3 z-10 flex flex-wrap gap-1.5">
           {Object.entries(TYPES).filter(([t]) => counts[t]).map(([t, v]) => (
             <button key={t} aria-pressed={!hidden.has(t)} onClick={() => setHidden((h) => { const n = new Set(h); if (!n.delete(t)) n.add(t); return n; })}
-              className={`pressable inline-flex h-8 items-center gap-1.5 rounded-full border border-line bg-white/90 px-2.5 text-xs font-semibold backdrop-blur transition-opacity ${hidden.has(t) ? "opacity-45" : ""}`}>
+              className={`pressable inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface/95 px-2.5 text-xs font-semibold backdrop-blur transition-opacity ${hidden.has(t) ? "opacity-45 line-through" : ""}`}>
               <span className="size-2.5 rounded-full" style={{ background: v.color }} />{v.label}<span className="tnum text-muted">{counts[t]}</span>
             </button>
           ))}
         </div>
-        <button onClick={() => setView({ x: 0, y: 0, k: 1 })} aria-label="Reset view" className="pressable absolute right-3 bottom-3 z-10 grid size-9 place-items-center rounded-xl border border-line bg-surface text-ink-2 hover:text-ink"><Maximize2 className="size-4" /></button>
+        <div className="absolute right-3 bottom-3 z-10 flex flex-col overflow-hidden rounded-md border border-line bg-surface">
+          <button onClick={() => zoom(1.25)} aria-label="Zoom in" className="grid size-9 place-items-center text-ink-2 hover:bg-wash hover:text-ink"><Plus className="size-4" /></button>
+          <button onClick={() => zoom(0.8)} aria-label="Zoom out" className="grid size-9 place-items-center border-y border-line text-ink-2 hover:bg-wash hover:text-ink"><Minus className="size-4" /></button>
+          <button onClick={() => setView({ x: 0, y: 0, k: 1 })} aria-label="Reset view" className="grid size-9 place-items-center text-ink-2 hover:bg-wash hover:text-ink"><Maximize2 className="size-4" /></button>
+        </div>
         <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="block h-[min(70dvh,680px)] w-full cursor-grab touch-none select-none active:cursor-grabbing" data-lenis-prevent
           role="img" aria-label={`Graph of ${nodes.length} connected items`} onWheel={onWheel} onPointerDown={(e) => down(e)} onPointerMove={move} onPointerUp={up} onPointerLeave={up}
           onClick={() => { setPicked(null); setInsight(null); }}>
@@ -152,7 +171,7 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
               const a = e.source as N, b = e.target as N;
               if (!visible(a) || !visible(b) || a.x == null) return null;
               const on = focus ? focus.has(a.id) && focus.has(b.id) : false;
-              return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={e.type === "MATCHES" ? "#0f8c84" : on ? "#3d4a63" : "#d3d9e4"}
+              return <line key={i} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={e.type === "MATCHES" ? "#25845a" : on ? "#46504a" : "#d5d9cf"}
                 strokeWidth={e.type === "MATCHES" || on ? 1.6 : 1} strokeDasharray={e.type === "MATCHES" ? "4 3" : undefined}
                 style={{ opacity: focus && !on ? 0.12 : 1, transition: "opacity 300ms" }} />;
             })}
@@ -163,8 +182,8 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
                 <g key={n.id} transform={`translate(${n.x ?? 0},${n.y ?? 0})`} style={{ opacity: dim ? 0.15 : 1, transition: "opacity 300ms" }}
                   className="cursor-pointer" onPointerDown={(e) => down(e, n)} onPointerEnter={() => setHover(n.id)} onPointerLeave={() => setHover(null)}
                   onClick={(e) => { e.stopPropagation(); setInsight(null); setPicked(n); }}>
-                  {n.type === "student" && <circle r={r + 7} fill="#133487" opacity={0.12} className="live-dot" />}
-                  <circle r={r} fill={TYPES[n.type]?.color ?? "#98a2b3"} stroke="#fff" strokeWidth={2} />
+                  {n.type === "student" && <circle r={r + 7} fill="#202923" opacity={0.12} className="live-dot" />}
+                  <circle r={r} fill={TYPES[n.type]?.color ?? "#a3aba3"} stroke="#fff" strokeWidth={2} />
                   {showLabel && <text y={r + 13} textAnchor="middle" className="pointer-events-none fill-ink text-[11px] font-semibold" style={{ paintOrder: "stroke", stroke: "#fff", strokeWidth: 3 }}>
                     {n.label.length > 26 ? n.label.slice(0, 25) + "…" : n.label}</text>}
                 </g>
@@ -175,9 +194,14 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
         <p className="border-t border-line px-4 py-2.5 text-xs text-muted">Drag to move, scroll to zoom, click a dot to see its connections.</p>
       </div>
 
-      <aside className="space-y-4">
+      <aside className="space-y-6">
+        <form role="search" onSubmit={(e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get("q") as string; const box = e.currentTarget.querySelector("input")!; if (q && !find(q)) { box.setCustomValidity("No node with that name"); box.reportValidity(); } }} className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
+          <input name="q" aria-label="Find a node" placeholder="Find a scholarship, place or course" onInput={(e) => e.currentTarget.setCustomValidity("")}
+            className="h-10 w-full rounded-md border border-line bg-surface pr-3 pl-9 text-[14px] placeholder:text-muted focus:border-brand-700 focus:ring-4 focus:ring-brand-50 focus:outline-none" />
+        </form>
         {picked ? (
-          <div className="animate-rise rounded-2xl border border-line bg-surface p-5">
+          <div className="animate-rise rounded-xl border border-line bg-surface p-5">
             <div className="flex items-start justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted"><span className="size-2.5 rounded-full" style={{ background: TYPES[picked.type]?.color }} />{TYPES[picked.type]?.label}</span>
               <button onClick={() => setPicked(null)} aria-label="Close" className="pressable -m-1 grid size-8 place-items-center rounded-lg hover:bg-wash"><X className="size-4" /></button>
@@ -185,22 +209,32 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
             <p className="mt-1.5 text-lg font-semibold">{picked.label}</p>
             {picked.status && <div className="mt-2"><StatusBadge status={picked.status} /></div>}
             <p className="mt-2 text-sm text-muted"><span className="tnum">{neighbors.get(picked.id)?.size ?? 0}</span> direct connections</p>
+            {links.length > 0 && (
+              <ul className="mt-3 max-h-56 divide-y divide-line overflow-y-auto border-y border-line" data-lenis-prevent>
+                {links.slice(0, 30).map(([n, rel], i) => (
+                  <li key={i}><button onClick={() => find(n.label)} className="flex w-full items-center justify-between gap-3 py-2 text-left text-[13px] hover:text-brand-700">
+                    <span className="flex min-w-0 items-center gap-2"><span className="size-2 shrink-0 rounded-full" style={{ background: TYPES[n.type]?.color }} /><span className="truncate">{n.label}</span></span>
+                    <span className="shrink-0 font-mono text-[10.5px] text-muted">{rel.toLowerCase().replace(/_/g, " ")}</span>
+                  </button></li>
+                ))}
+              </ul>
+            )}
             {picked.scholarshipId && <ButtonLink href={`/scholarships/${picked.scholarshipId}`} size="sm" className="mt-4 w-full">Open scholarship<ArrowRight className="size-4" /></ButtonLink>}
           </div>
         ) : null}
         <div>
-          <h2 className="mb-3 flex items-center gap-2 text-[22px] leading-tight"><Lightbulb className="size-5 text-amber" />What the graph found</h2>
+          <h2 className="mb-3 flex items-center gap-2 text-[22px] leading-tight"><Lightbulb className="size-5 text-warn" />What the graph found</h2>
           {!signedIn ? (
-            <p className="rounded-2xl border border-line bg-surface p-5 text-[15px] text-muted"><Link href="/login?next=/graph" className="font-semibold text-brand-700 underline underline-offset-2">Sign in</Link> to place yourself on the graph and see paths to scholarships you&rsquo;d otherwise miss.</p>
+            <p className="rounded-xl border border-line bg-surface p-5 text-[15px] text-muted"><Link href="/login?next=/graph" className="font-semibold text-brand-700 underline underline-offset-2">Sign in</Link> to place yourself on the graph and see paths to scholarships you&rsquo;d otherwise miss.</p>
           ) : g.insights.length === 0 ? (
-            <p className="rounded-2xl border border-line bg-surface p-5 text-[15px] text-muted">No hidden connections yet. Add your province and course in your profile to find more.</p>
+            <p className="rounded-xl border border-line bg-surface p-5 text-[15px] text-muted">No hidden connections yet. Add your province and course in your profile to find more.</p>
           ) : (
             <ul className="space-y-2">
               {g.insights.map((ins, i) => (
                 <li key={ins.kind}>
                   <button onClick={() => { setPicked(null); setInsight(insight === i ? null : i); }} aria-pressed={insight === i}
-                    className={`pressable w-full rounded-2xl border p-4 text-left transition-colors ${insight === i ? "border-brand-600 bg-brand-50" : "border-line bg-surface hover:border-line-2"}`}>
-                    <span className="flex items-center justify-between gap-2"><span className="font-semibold">{ins.title}</span><span className="tnum rounded-full bg-surface px-2 text-sm font-semibold text-brand-700">{ins.scholarshipIds.length}</span></span>
+                    className={`pressable w-full rounded-xl border p-4 text-left transition-colors ${insight === i ? "border-brand-600 bg-brand-50" : "border-line bg-surface hover:border-line-2"}`}>
+                    <span className="flex items-center justify-between gap-2"><span className="font-semibold">{ins.title}</span><span className="tnum rounded-[5px] bg-surface px-2 font-mono text-[13px] font-semibold text-brand-700">{ins.scholarshipIds.length}</span></span>
                     <span className="mt-1 block text-sm text-muted">{ins.description}</span>
                   </button>
                 </li>

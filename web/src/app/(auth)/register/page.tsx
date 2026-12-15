@@ -29,8 +29,8 @@ export default function RegisterPage() {
   const fe = err?.fields ?? {};
   return (
     <>
-      <p className="eyebrow text-muted">Create profile</p>
-      <h1 className="mt-2 text-[32px] leading-tight md:text-[36px]">Create your <em>profile</em>.</h1>
+      <p className="eyebrow text-brand-700">Create profile · free</p>
+      <h1 className="mt-3 text-[34px] leading-[1.08] md:text-[40px]">Create your <em className="text-brand-700">profile</em>.</h1>
       <p className="mt-3 mb-8 border-b border-line pb-6 text-ink-2">Free for students. Takes about three minutes.</p>
       <form onSubmit={submit} className="space-y-5" noValidate>
         {err && !err.fields && <ErrorNote error={err} />}
@@ -40,13 +40,16 @@ export default function RegisterPage() {
           {(id) => (
             <>
               <Input id={id} type="password" autoComplete="new-password" required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} aria-invalid={!!fe.password} />
-              <div className="mt-2 grid grid-cols-3 gap-1.5" aria-hidden>
-                {[1, 2, 3].map((n) => <span key={n} className={`h-1 rounded-full transition-colors duration-300 ${strength >= n ? ["", "bg-warn", "bg-teal-500", "bg-ok"][strength] : "bg-line"}`} />)}
+              <div className="mt-2 flex items-center gap-3">
+                <div className="grid flex-1 grid-cols-3 gap-1.5" aria-hidden>
+                  {[1, 2, 3].map((n) => <span key={n} className={`h-1 rounded-full transition-colors duration-300 ${strength >= n ? ["", "bg-warn-fill", "bg-brand-500", "bg-ok-fill"][strength] : "bg-line"}`} />)}
+                </div>
+                <span className="w-16 text-right font-mono text-[11.5px] text-muted" aria-live="polite">{f.password ? ["Too short", "Fair", "Good", "Strong"][strength] : ""}</span>
               </div>
             </>
           )}
         </Field>
-        <label className="flex cursor-pointer gap-3 rounded-xl border border-line bg-surface p-3.5 text-sm text-ink-2">
+        <label className="flex cursor-pointer gap-3 rounded-lg border border-line bg-surface p-3.5 text-sm text-ink-2">
           <input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.accept_privacy} onChange={(e) => setF({ ...f, accept_privacy: e.target.checked })} />
           <span>I have read the <Link href="/privacy" target="_blank" className="font-semibold text-brand-700 underline-offset-2 hover:underline">privacy notice</Link> and agree to IskolarFinder processing my profile to match me with scholarships.</span>
         </label>

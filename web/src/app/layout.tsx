@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { JetBrains_Mono, Newsreader, Plus_Jakarta_Sans } from "next/font/google";
+import { Geist, Geist_Mono, Newsreader } from "next/font/google";
 import "./globals.css";
 import Providers from "./providers";
 
 const serif = Newsreader({ subsets: ["latin"], weight: ["400", "500", "600"], style: ["normal", "italic"], variable: "--font-serif", display: "swap" });
-const sans = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-jakarta", display: "swap" });
-const mono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jb", display: "swap" });
+const sans = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
+const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "IskolarFinder: scholarships matched to Filipino students", template: "%s · IskolarFinder" },
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   openGraph: { title: "IskolarFinder", description: "Scholarships found, checked and matched to your profile.", type: "website" },
 };
 
-export const viewport: Viewport = { themeColor: "#faf8f4", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#f8f7f2", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // Lenis adds its classes to <html> before hydration; that mismatch is expected.

@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, ArrowLeft, Bot, Check, ExternalLink, FlaskConical, ListChecks, Quote, Search, ShieldCheck } from "lucide-react";
-import { EligibilityChecks, MatchRuler, ProvenanceTag, SaveButton, ScholarshipCard, StatusBadge } from "@/components/scholarship";
+import { EligibilityChecks, MatchRuler, ProvenanceTag, SaveButton, ScholarshipRow, StatusBadge, moneyOf } from "@/components/scholarship";
 import { Badge, Button, ButtonLink, ErrorNote, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { ApiError, api, useApi } from "@/lib/api";
@@ -12,9 +12,33 @@ import { BENEFIT, LEVEL, MATCH, daysUntil, deadlineText, fmtDate, peso, timeAgo 
 import { lenis } from "@/lib/motion";
 import type { Application, Detail } from "@/lib/types";
 
-const SECTIONS = [["funding", "Funding"], ["eligibility", "Eligibility"], ["documents", "Documents"], ["apply", "How to apply"], ["source", "Source"]];
+const SECTIONS = [["funding", "Funding"], ["eligibility", "Eligibility"], ["documents", "Documents"], ["apply", "How to apply"], ["dates", "Dates"], ["source", "Source"]];
 const METHOD: Record<string, string> = { ONLINE: "Online form", IN_PERSON: "In person", EMAIL: "By email", MAIL: "By mail", MIXED: "Several ways" };
 const jump = (k: string) => { if (lenis) lenis.scrollTo(`#${k}`, { offset: -90 }); else document.getElementById(k)?.scrollIntoView(); };
+
+/** Which section is being read: the last one whose top has passed a third of the screen. */
+function useSpy(ids: string[]) {
+  const [on, setOn] = useState(ids[0]);
+  const key = ids.join();
+  useEffect(() => {
+    const pick = () => {
+      const line = window.innerHeight / 3;
+      let cur = key.split(",")[0];
+      for (const id of key.split(",")) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top < line) cur = id; }
+      setOn(cur);
+    };
+    pick();
+    window.addEventListener("scroll", pick, { passive: true });
+    return () => window.removeEventListener("scroll", pick);
+  }, [key]);
+  return on;
+}
+
+/** Splits instructions into steps when the provider wrote them as lines or a numbered list. */
+function steps(text: string) {
+  const lines = text.split(/\n+|(?:^|\s)(?=\d+[.)]\s)/).map((l) => l.replace(/^\s*(?:\d+[.)]|[-•*])\s*/, "").trim()).filter(Boolean);
+  return lines.length > 1 ? lines : null;
+}
 
 export default function ScholarshipPage() {
   const { id } = useParams<{ id: string }>();
@@ -23,6 +47,7 @@ export default function ScholarshipPage() {
   const toast = useToast();
   const { data: s, error, reload, setData } = useApi<Detail>(`/scholarships/${id}`);
   const [starting, setStarting] = useState(false);
+  const spy = useSpy(SECTIONS.map(([k]) => k));
 
   async function start() {
     if (!user) return router.push(`/login?next=/scholarships/${id}`);
@@ -55,22 +80,28 @@ export default function ScholarshipPage() {
     <article className="pb-24 lg:pb-0">
       <Link href="/scholarships" className="group mb-6 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-muted hover:text-ink"><ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" />Back to discovery</Link>
 
-      {/* Trust masthead */}
-      <header className="rounded-2xl border border-line bg-surface p-6 shadow-[var(--shadow-card)] md:p-8">
+      <header className="border-b border-line pb-8">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13.5px]">
           <span className="font-semibold text-ink">{s.provider ?? "Provider not stated"}</span>
           {s.providerInfo?.isOfficial && <Badge tone="green"><ShieldCheck className="size-3.5" />Official source</Badge>}
-          {s.verification === "VERIFIED"
-            ? <span className="font-mono text-[12px] text-muted">Verified {s.lastVerifiedAt ? timeAgo(s.lastVerifiedAt) : ""}</span>
-            : <span className="font-mono text-[12px] text-muted">Not yet reviewed by a verifier</span>}
+          <span className="font-mono text-[12px] text-muted">{s.verification === "VERIFIED" ? `Verified by staff ${s.lastVerifiedAt ? timeAgo(s.lastVerifiedAt) : ""}` : "Not yet reviewed by staff"}</span>
         </div>
-        <h1 className="mt-3 max-w-[22ch] text-[30px] leading-[1.1] md:text-[44px]">{s.title}</h1>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <StatusBadge status={s.status} />
-          <span className={`rounded-full border px-2.5 py-0.5 font-mono text-[12px] ${days != null && days >= 0 && days <= 7 ? "border-warn-line bg-warn-bg text-warn" : "border-line text-ink-2"}`}>{deadlineText(s.closesOn, s.status)}</span>
-          {s.levels.length > 0 && <span className="text-[13.5px] text-muted">{s.levels.map((l) => LEVEL[l] ?? l).join(" · ")}</span>}
-        </div>
-        {s.description && <p className="mt-5 max-w-[68ch] text-[16px] leading-relaxed text-ink-2">{s.description}</p>}
+        <h1 className="mt-4 max-w-[24ch] text-[32px] leading-[1.06] tracking-[-0.015em] md:text-[48px]">{s.title}</h1>
+        {s.description && <p className="mt-5 max-w-[68ch] text-[16.5px] leading-relaxed text-ink-2">{s.description}</p>}
+
+        <dl className="mt-7 grid grid-cols-2 gap-y-5 border-t border-line pt-5 md:grid-cols-4">
+          {([
+            ["Deadline", <><span className={days != null && days >= 0 && days <= 7 ? "text-warn" : ""}>{deadlineText(s.closesOn, s.status)}</span><span className="mt-1.5 block"><StatusBadge status={s.status} /></span></>],
+            ["Covers", moneyOf(s).join(", ") || "Not disclosed"],
+            ["Open to", s.locations.length ? s.locations.slice(0, 3).join(", ") : "Not stated"],
+            ["Level", s.levels.length ? s.levels.map((l) => LEVEL[l] ?? l).join(", ") : "Not stated"],
+          ] as const).map(([k, v], i) => (
+            <div key={k} className={`min-w-0 pr-4 ${i % 2 ? "border-l border-line pl-4" : ""} ${i === 2 ? "md:border-l md:border-line md:pl-4" : ""}`}>
+              <dt className="eyebrow text-muted">{k}</dt>
+              <dd className="mt-1.5 text-[15px] font-medium text-ink">{v}</dd>
+            </div>
+          ))}
+        </dl>
 
         <div className="mt-5 space-y-2">
           {s.isDemo && <Callout tone="neutral" icon={<FlaskConical className="size-4" />} title="Demo data">This record is sample data for trying the app. It is not a real scholarship.</Callout>}
@@ -80,25 +111,34 @@ export default function ScholarshipPage() {
           </Callout>}
         </div>
 
-        <div className="mt-6 hidden flex-wrap items-center gap-3 border-t border-line pt-6 lg:flex">
+        <div className="mt-6 hidden flex-wrap items-center gap-3 lg:flex">
           {track}
           <SaveButton id={s.id} saved={s.saved} onChange={(v) => setData({ ...s, saved: v })} className="size-12" />
-          <ButtonLink href={`/assistant?q=${encodeURIComponent(ask)}`} variant="secondary" size="lg"><Bot className="size-4" />Ask AI about this</ButtonLink>
+          <ButtonLink href={`/assistant?q=${encodeURIComponent(ask)}`} variant="secondary" size="lg"><Bot className="size-4" />Ask the assistant</ButtonLink>
           <span className="flex-1" />
-          {s.announcementUrl && <a href={s.announcementUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-[14px] font-semibold text-brand-700 hover:underline">Original announcement<ExternalLink className="size-3.5" /></a>}
-          {s.applicationUrl && <a href={s.applicationUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-[14px] font-semibold text-brand-700 hover:underline">Application page<ExternalLink className="size-3.5" /></a>}
+          {s.announcementUrl && <a href={s.announcementUrl} target="_blank" rel="noopener noreferrer nofollow" className="link-draw inline-flex items-center gap-1 text-[14px] font-semibold text-brand-700">Original announcement<ExternalLink className="size-3.5" /></a>}
+          {s.applicationUrl && <a href={s.applicationUrl} target="_blank" rel="noopener noreferrer nofollow" className="link-draw inline-flex items-center gap-1 text-[14px] font-semibold text-brand-700">Application page<ExternalLink className="size-3.5" /></a>}
         </div>
       </header>
 
       {/* Mobile jump tabs */}
       <nav aria-label="On this page" className="scrollbar-none sticky top-14 z-20 -mx-4 mt-4 flex gap-1 overflow-x-auto border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur lg:hidden">
         {(m ? [["assessment", "Assessment"], ...SECTIONS] : SECTIONS).map(([k, l]) => (
-          <a key={k} href={`#${k}`} onClick={(e) => { e.preventDefault(); jump(k); }} className="shrink-0 rounded-full px-3 py-1.5 text-[13px] font-medium text-ink-2 hover:bg-wash">{l}</a>
+          <a key={k} href={`#${k}`} onClick={(e) => { e.preventDefault(); jump(k); }} className={`shrink-0 rounded-md px-3 py-1.5 text-[13px] font-medium ${spy === k ? "bg-wash text-ink" : "text-ink-2 hover:bg-wash"}`}>{l}</a>
         ))}
       </nav>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,65fr)_minmax(320px,35fr)]">
-        <div className="min-w-0 space-y-10">
+      <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[176px_minmax(0,1fr)_320px]">
+        <nav aria-label="On this page" className="hidden xl:sticky xl:top-24 xl:block xl:self-start">
+          <p className="eyebrow mb-3 text-muted">On this page</p>
+          <ul className="border-l border-line">
+            {SECTIONS.map(([k, l]) => (
+              <li key={k}><a href={`#${k}`} onClick={(e) => { e.preventDefault(); jump(k); }} aria-current={spy === k ? "location" : undefined}
+                className={`-ml-px block border-l-2 py-1.5 pl-3.5 text-[13.5px] transition-colors ${spy === k ? "border-brand-700 font-semibold text-ink" : "border-transparent text-muted hover:text-ink"}`}>{l}</a></li>
+            ))}
+          </ul>
+        </nav>
+        <div className="min-w-0 space-y-12">
           <Section id="funding" title="Funding ledger">
             {s.benefitItems.length ? (
               <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
@@ -112,7 +152,7 @@ export default function ScholarshipPage() {
                 ))}
               </ul>
             ) : <Missing>The announcement doesn&rsquo;t say what the scholarship covers.</Missing>}
-            {(s.duration || s.renewalConditions) && <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+            {(s.duration || s.renewalConditions) && <dl className="mt-4 grid sm:grid-cols-2">
               {s.duration && <Row k="Duration">{s.duration}</Row>}
               {s.renewalConditions && <Row k="To renew">{s.renewalConditions}</Row>}
             </dl>}
@@ -157,15 +197,38 @@ export default function ScholarshipPage() {
           </Section>
 
           <Section id="apply" title="How to apply">
-            <dl className="grid gap-3 sm:grid-cols-2">
+            <dl className="grid sm:grid-cols-2">
               <Row k="Method">{s.applicationMethod ? METHOD[s.applicationMethod] ?? s.applicationMethod : "Not disclosed"}</Row>
               <Row k="Application fee">{s.hasApplicationFee == null ? "Not disclosed" : s.hasApplicationFee ? "Yes" : "None"}</Row>
             </dl>
-            {s.applicationInstructions && <div className="mt-3 rounded-xl border border-line bg-wash p-5 text-[15px] leading-relaxed whitespace-pre-line text-ink-2">{s.applicationInstructions}</div>}
+            {s.applicationInstructions && (steps(s.applicationInstructions)
+              ? <ol className="mt-5 space-y-4">{steps(s.applicationInstructions)!.map((st, i) => (
+                  <li key={i} className="grid grid-cols-[28px_1fr] gap-3 text-[15px] leading-relaxed text-ink-2">
+                    <span className="grid size-7 place-items-center rounded-full border border-line-2 font-mono text-[12px] text-ink">{i + 1}</span><span className="pt-0.5">{st}</span>
+                  </li>))}</ol>
+              : <p className="mt-5 max-w-[68ch] text-[15px] leading-relaxed whitespace-pre-line text-ink-2">{s.applicationInstructions}</p>)}
+            {s.applicationUrl && <a href={s.applicationUrl} target="_blank" rel="noopener noreferrer nofollow" className="mt-5 inline-flex items-center gap-1.5 text-[14.5px] font-semibold text-brand-700 hover:underline">Go to the application page<ExternalLink className="size-3.5" /></a>}
+          </Section>
+
+          <Section id="dates" title="Dates">
+            {s.periods.length ? (
+              <ol className="space-y-4 border-l border-line pl-5">
+                {s.periods.map((p) => (
+                  <li key={p.id} className="relative">
+                    <span className={`absolute top-1.5 -left-[25px] size-2.5 rounded-full border-2 border-canvas ${p.isCurrent ? "bg-brand-700" : "bg-line-2"}`} aria-hidden />
+                    <p className="text-[14.5px] font-semibold">{p.academicYear ?? "Application period"}{p.isCurrent && <span className="ml-1.5 font-normal text-brand-700">· current</span>}</p>
+                    <p className="mt-0.5 font-mono text-[13px] text-ink-2">{fmtDate(p.opensOn)} → {fmtDate(p.closesOn)}</p>
+                    <div className="mt-1.5"><ProvenanceTag p={p.provenance} /></div>
+                    {p.evidence && <Evidence q={p.evidence} />}
+                  </li>
+                ))}
+              </ol>
+            ) : <Missing>No application period was published.</Missing>}
+            {s.statusReason && <p className="mt-4 text-[13.5px] text-muted">{s.statusReason}</p>}
           </Section>
 
           <Section id="source" title="Source & provenance">
-            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <dl className="grid sm:grid-cols-2">
               <Row k="Provider">{s.providerInfo?.name ?? "Not stated"}</Row>
               <Row k="Found through">{s.source ? s.source.name : "Manual submission"}</Row>
               <Row k="Published">{fmtDate(s.announcementPublishedAt)}</Row>
@@ -178,8 +241,8 @@ export default function ScholarshipPage() {
         </div>
 
         {/* Sticky rail */}
-        <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start" aria-label="Assessment">
-          <div id="assessment" className="scroll-mt-28 rounded-xl border border-line bg-surface p-5 shadow-[var(--shadow-card)]">
+        <aside className="space-y-4 max-lg:order-first lg:sticky lg:top-24 lg:self-start" aria-label="Assessment">
+          <div id="assessment" className="scroll-mt-28 rounded-xl border border-line bg-surface p-5 shadow-[var(--shadow-lift)]">
             <p className="eyebrow text-muted">Your assessment</p>
             {m ? <>
               <p className="mt-2 font-display text-[24px] leading-tight font-medium">{MATCH[m.result].label}</p>
@@ -199,29 +262,14 @@ export default function ScholarshipPage() {
             </>}
           </div>
 
-          <div className="rounded-xl border border-line bg-surface p-5">
-            <p className="eyebrow text-muted">Application cycle</p>
-            {s.periods.length ? (
-              <ol className="mt-3 space-y-4 border-l border-line pl-4">
-                {s.periods.map((p) => (
-                  <li key={p.id} className="relative">
-                    <span className={`absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-surface ${p.isCurrent ? "bg-brand-700" : "bg-line-2"}`} aria-hidden />
-                    <p className="text-[13.5px] font-semibold">{p.academicYear ?? "Application period"}{p.isCurrent && <span className="ml-1.5 font-normal text-brand-700">· current</span>}</p>
-                    <p className="font-mono text-[12.5px] text-ink-2">{fmtDate(p.opensOn)} → {fmtDate(p.closesOn)}</p>
-                    <div className="mt-1"><ProvenanceTag p={p.provenance} /></div>
-                  </li>
-                ))}
-              </ol>
-            ) : <p className="mt-2 text-[14px] text-muted">No application period was published.</p>}
-            {s.statusReason && <p className="mt-3 border-t border-line pt-3 text-[13px] text-muted">{s.statusReason}</p>}
-          </div>
+          <p className="px-1 text-[12.5px] leading-relaxed text-muted">An eligibility check never guarantees selection. The provider makes the final decision.</p>
         </aside>
       </div>
 
       {s.related.length > 0 && (
         <section className="mt-16" aria-labelledby="rel">
           <h2 id="rel" className="text-[24px] leading-tight">More from {s.provider}</h2>
-          <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{s.related.map((r) => <ScholarshipCard key={r.id} s={r} />)}</div>
+          <ul className="mt-5 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">{s.related.map((r) => <ScholarshipRow key={r.id} s={r} />)}</ul>
         </section>
       )}
 
@@ -229,20 +277,20 @@ export default function ScholarshipPage() {
       <div className="fixed inset-x-0 bottom-16 z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="flex-1 [&>*]:w-full">{track}</div>
         <SaveButton id={s.id} saved={s.saved} onChange={(v) => setData({ ...s, saved: v })} className="size-12" />
-        <Link href={`/assistant?q=${encodeURIComponent(ask)}`} aria-label="Ask AI about this" className="pressable grid size-12 place-items-center rounded-sm border border-line-2"><Bot className="size-5" /></Link>
+        <Link href={`/assistant?q=${encodeURIComponent(ask)}`} aria-label="Ask AI about this" className="pressable grid size-12 place-items-center rounded-md border border-line-2"><Bot className="size-5" /></Link>
       </div>
     </article>
   );
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
-  return <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-28"><h2 id={`${id}-h`} className="mb-3 text-[22px] leading-tight">{title}</h2>{children}</section>;
+  return <section id={id} aria-labelledby={`${id}-h`} className="scroll-mt-28"><h2 id={`${id}-h`} className="mb-4 text-[24px] leading-tight">{title}</h2>{children}</section>;
 }
 function Row({ k, children }: { k: string; children: React.ReactNode }) {
-  return <div className="rounded-xl border border-line bg-surface p-4"><dt className="eyebrow text-muted">{k}</dt><dd className="mt-1 text-[15px]">{children}</dd></div>;
+  return <div className="border-t border-line py-3.5 sm:odd:pr-6"><dt className="text-[12.5px] text-muted">{k}</dt><dd className="mt-0.5 text-[15px]">{children}</dd></div>;
 }
 function Missing({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-xl border border-dashed border-line-2 p-5 text-[14.5px] text-muted">{children}</p>;
+  return <p className="border-l-2 border-line-2 py-1 pl-4 text-[14.5px] text-muted">{children}</p>;
 }
 function Evidence({ q }: { q: string }) {
   return (

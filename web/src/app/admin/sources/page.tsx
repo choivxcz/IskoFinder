@@ -43,40 +43,44 @@ export default function SourcesPage() {
       <PageHeader kicker="Console · discovery" title="Sources & jobs" sub="Where discovery looks, how often, and how each scan went."
         action={admin && <Button onClick={() => setAdding(!adding)}><Plus className="size-4" />Add source</Button>} />
       {adding && <AddSource onDone={(s) => { sources.setData({ items: [...(sources.data?.items ?? []), s] }); setAdding(false); }} />}
-      <ManualSubmit />
 
-      <h2 className="mt-10 mb-4 text-[22px] leading-tight">Sources</h2>
+      <h2 className="mt-2 mb-4 text-[20px] leading-tight">Sources <span className="font-mono text-[14px] text-muted">{sources.data?.items.length ?? ""}</span></h2>
       {sources.error ? <ErrorNote error={sources.error} onRetry={sources.reload} /> : !sources.data ? <Skeleton className="h-64" /> : (
-        <div className="grid grid-cols-1 gap-3">
-          {sources.data.items.map((s) => (
-            <Card key={s.id} className="flex flex-col gap-4 p-4 md:flex-row md:items-center md:justify-between">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold">{s.name}</span><Badge tone="gray">{KINDS[s.kind] ?? s.kind}</Badge>
-                  {!s.enabled && <Badge tone="gray">Paused</Badge>}
-                  {s.consecutiveFailures > 0 && <Badge tone="red">{s.consecutiveFailures} failed in a row</Badge>}
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+          {sources.data.items.map((s) => {
+            const health = !s.enabled ? ["bg-line-2", "Paused"] : s.consecutiveFailures ? ["bg-bad-fill", `${s.consecutiveFailures} failed in a row`] : s.lastSuccessAt ? ["bg-ok-fill", "Healthy"] : ["bg-warn-fill", "Never succeeded"];
+            return (
+              <li key={s.id} className="grid gap-3 px-5 py-4 md:grid-cols-[minmax(0,1fr)_200px_auto] md:items-center md:gap-6">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`size-2 shrink-0 rounded-full ${health[0]}`} title={health[1]} aria-hidden />
+                    <span className="font-semibold">{s.name}</span><Badge tone="gray">{KINDS[s.kind] ?? s.kind}</Badge>
+                    <span className="text-[12px] text-muted">{health[1]}</span>
+                  </div>
+                  {s.url && <p className="mt-0.5 truncate pl-4 font-mono text-[12px] text-muted">{s.url}</p>}
+                  {s.lastError && <p className="mt-1 truncate pl-4 text-xs text-bad" title={s.lastError}>{s.lastError}</p>}
                 </div>
-                {s.url && <p className="mt-0.5 truncate text-sm text-muted">{s.url}</p>}
-                <p className="mt-1 text-xs text-muted">
-                  Every {s.intervalMinutes >= 1440 ? `${Math.round(s.intervalMinutes / 1440)}d` : `${Math.round(s.intervalMinutes / 60)}h`} · last success {s.lastSuccessAt ? timeAgo(s.lastSuccessAt) : "never"} · <span className="tnum">{Math.round(s.reliability * 100)}%</span> reliable over {s.totalScans} scans
-                </p>
-                {s.lastError && <p className="mt-1 text-xs text-bad">{s.lastError}</p>}
-              </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {admin && <Button variant="secondary" size="sm" onClick={() => patch(s, { enabled: !s.enabled })}>{s.enabled ? "Pause" : "Enable"}</Button>}
-                {s.kind !== "MANUAL" && <Button variant="secondary" size="sm" onClick={() => run(s)}><Play className="size-4" />Scan now</Button>}
-                {admin && <button onClick={() => remove(s)} aria-label={`Delete ${s.name}`} className="pressable grid size-9 place-items-center rounded-xl text-muted hover:bg-bad-bg hover:text-bad"><Trash2 className="size-4" /></button>}
-              </div>
-            </Card>
-          ))}
-        </div>
+                <dl className="grid grid-cols-2 gap-x-4 font-mono text-[12px] md:pl-0">
+                  <dt className="text-muted">Every</dt><dd>{s.intervalMinutes >= 1440 ? `${Math.round(s.intervalMinutes / 1440)}d` : `${Math.round(s.intervalMinutes / 60)}h`}</dd>
+                  <dt className="text-muted">Last ok</dt><dd>{s.lastSuccessAt ? timeAgo(s.lastSuccessAt) : "never"}</dd>
+                  <dt className="text-muted">Reliable</dt><dd>{Math.round(s.reliability * 100)}% of {s.totalScans}</dd>
+                </dl>
+                <div className="flex shrink-0 items-center gap-2">
+                  {admin && <Button variant="ghost" size="sm" onClick={() => patch(s, { enabled: !s.enabled })}>{s.enabled ? "Pause" : "Enable"}</Button>}
+                  {s.kind !== "MANUAL" && <Button variant="secondary" size="sm" disabled={!s.enabled} onClick={() => run(s)}><Play className="size-4" />Scan now</Button>}
+                  {admin && <button onClick={() => remove(s)} aria-label={`Delete ${s.name}`} className="pressable grid size-9 place-items-center rounded-md text-muted hover:bg-bad-bg hover:text-bad"><Trash2 className="size-4" /></button>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
 
-      <h2 className="mt-10 mb-4 text-[22px] leading-tight">Recent jobs</h2>
+      <h2 className="mt-12 mb-4 text-[20px] leading-tight">Recent scans</h2>
       {!jobs.data ? <Skeleton className="h-40" /> : jobs.data.items.length === 0 ? <p className="text-sm text-muted">No scans yet.</p> : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-surface">
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
           <table className="w-full min-w-[720px] text-left text-sm">
-            <thead className="border-b border-line text-xs font-semibold tracking-wide text-muted uppercase"><tr>
+            <thead className="border-b border-line bg-wash/60 text-[12px] text-muted"><tr>
               <th className="px-4 py-3">Source</th><th className="px-4 py-3">Result</th><th className="px-4 py-3 text-right">Fetched</th><th className="px-4 py-3 text-right">New</th><th className="px-4 py-3 text-right">Created</th><th className="px-4 py-3 text-right">Updated</th><th className="px-4 py-3 text-right">Dupes</th><th className="px-4 py-3">When</th>
             </tr></thead>
             <tbody className="tnum divide-y divide-line">
@@ -93,6 +97,7 @@ export default function SourcesPage() {
           </table>
         </div>
       )}
+      <ManualSubmit />
     </>
   );
 }
@@ -108,7 +113,7 @@ function AddSource({ onDone }: { onDone: (s: Source) => void }) {
   }
   const fe = err?.fields ?? {};
   return (
-    <Card className="animate-rise mb-6 p-6">
+    <Card className="animate-rise mb-8 p-6">
       <form onSubmit={submit} className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="Name" error={fe.name}>{(id) => <Input id={id} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />}</Field>
         <Field label="Type">{(id) => <Select id={id} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{Object.entries(KINDS).filter(([k]) => k !== "MANUAL").map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select>}</Field>
@@ -137,9 +142,9 @@ function ManualSubmit() {
     catch (e) { setErr(e as ApiError); } finally { setBusy(false); }
   }
   return (
-    <Card className="p-6">
-      <h2 className="text-[22px] leading-tight">Submit an announcement</h2>
-      <p className="mt-1 mb-5 text-sm text-muted">Paste a post or notice you found (for example a Facebook post a provider shared). It goes through the same extraction, de-duplication and status checks as discovered items.</p>
+    <details className="group mt-12 rounded-xl border border-line bg-surface p-6 open:pb-6">
+      <summary className="cursor-pointer list-none text-[18px] font-semibold marker:hidden">Submit an announcement by hand <span className="ml-1 text-[13px] font-normal text-muted group-open:hidden">· paste a notice you found</span></summary>
+      <p className="mt-2 mb-5 text-sm text-muted">Paste a post or notice you found (for example a Facebook post a provider shared). It goes through the same extraction, de-duplication and status checks as discovered items.</p>
       <form onSubmit={submit} className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field label="Title (optional)">{(id) => <Input id={id} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />}</Field>
         <Field label="Source link (optional)" error={err?.fields?.url}>{(id) => <Input id={id} value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} placeholder="https://" />}</Field>
@@ -150,6 +155,6 @@ function ManualSubmit() {
           {res && <span className="text-sm">Result: <span className="font-semibold">{res.outcome}</span>{res.scholarshipId && <> · <Link href={`/admin/review/${res.scholarshipId}`} className="font-semibold text-brand-700 underline">review record</Link></>}</span>}
         </div>
       </form>
-    </Card>
+    </details>
   );
 }

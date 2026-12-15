@@ -15,11 +15,11 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           <div className="animate-rise mx-auto w-full max-w-[420px]">{children}</div>
         </main>
       </div>
-      <aside className="relative m-3 hidden flex-col justify-between overflow-hidden rounded-2xl bg-brand-700 p-12 text-canvas lg:flex" aria-hidden>
+      <aside className="relative m-3 hidden flex-col justify-between overflow-hidden rounded-xl bg-brand-900 p-12 text-canvas lg:flex" aria-hidden>
         <p className="font-mono text-[11px] tracking-[0.07em] text-canvas/60 uppercase">IskolarFinder · for Filipino students</p>
         <div>
-          <p className="max-w-[16ch] font-display text-[48px] leading-[1.05] font-medium">One profile. <em className="text-canvas/65">Every scholarship checked against it.</em></p>
-          <ol className="mt-12 grid grid-cols-3 gap-6 border-t border-canvas/20 pt-6">
+          <p className="max-w-[15ch] font-display text-[52px] leading-[1.02] font-medium tracking-[-0.02em]">One profile. <em className="text-brand-200">Every scholarship checked against it.</em></p>
+          <ol className="mt-14 grid grid-cols-3 gap-8 border-t border-canvas/15 pt-6">
             {PROMISES.map(([t, b], i) => (
               <li key={t}>
                 <span className="font-mono text-[12px] text-canvas/50">0{i + 1}</span>
