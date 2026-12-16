@@ -19,7 +19,7 @@ from ..services import assistant, graph
 from ..services.assistant import STATUS_RANK, TIER
 from ..services.matching import course_matches, facts_from_user, outside_area
 from ..services.pipeline import (
-    COMMON_SEARCHES, TOWN_SEARCH, match_one, name_source, name_status, request_name_search, request_town_search, town_name, town_source, town_status, visible_filter,
+    COMMON_SEARCHES, PROVINCE_WIDE, TOWN_SEARCH, match_one, name_source, name_status, request_name_search, request_town_search, town_name, town_source, town_status, visible_filter,
 )
 from ..services.retrieval import bm25, doc_text, toks
 
@@ -70,6 +70,8 @@ def list_scholarships(
             return not geo
         if not (prov or reg):
             return True
+        if prov and s.source and (s.source.config or {}).get(TOWN_SEARCH) == f"{PROVINCE_WIDE}|{prov}":
+            return True  # found by this province's own search, even if the page never repeated the province name
         if not geo:
             return scope != "nearby"  # nationwide programs also serve a province, except under "nearby"
         if prov and any(c.kind in (K.PROVINCE,) and c.value == prov for c in geo):
@@ -192,7 +194,7 @@ def activity(db: Session = Depends(get_db)):
 
 
 class TownIn(BaseModel):
-    municipality: str = Field(min_length=2, max_length=60, pattern=r"^[A-Za-z\u00C0-\u00FF\u00D1\u00F1 .'()-]+$")
+    municipality: str | None = Field(None, min_length=2, max_length=60, pattern=r"^[A-Za-z\u00C0-\u00FF\u00D1\u00F1 .'()-]+$")  # none: the province's own programs
     province: str = Field(max_length=80)
 
 
@@ -204,11 +206,11 @@ def _province(name: str) -> str:
 
 
 @router.get("/town-search")
-def town_search_status(municipality: str = Query(..., max_length=60), province: str = Query(..., max_length=80),
+def town_search_status(municipality: str | None = Query(None, max_length=60), province: str = Query(..., max_length=80),
                        db: Session = Depends(get_db)):
     """Poll a town's search without starting one."""
     src = town_source(db, municipality, _province(province), create=False)
-    return town_status(db, src) if src else {"state": "new", "town": town_name(municipality), "province": province, "found": 0}
+    return town_status(db, src) if src else {"state": "new", "town": town_name(municipality) if municipality else province, "province": province, "found": 0}
 
 
 @router.post("/town-search", dependencies=[rate_limit("town-search", 10, 3600)])

@@ -456,18 +456,27 @@ def town_name(municipality: str) -> str:
     return " ".join(municipality.split()).title()
 
 
-def town_source(db: Session, municipality: str, province: str, *, create: bool = True) -> Source | None:
-    """The WEB_SEARCH source for one town. Only the town is stored, never who asked for it.
-    Returns None when the town-search cap is reached (protects a free search quota)."""
-    key = f"{town_name(municipality)}|{province}"
+PROVINCE_WIDE = "*"  # the town part of a province search's key: the provincial government's own programs
+
+
+def town_source(db: Session, municipality: str | None, province: str, *, create: bool = True) -> Source | None:
+    """The WEB_SEARCH source for one town, or with no town for the province's own (governor's) programs. Only the place
+    is stored, never who asked for it. None when the town cap is reached (protects a free search quota); province
+    searches don't count toward it, since there are only 82 provinces."""
+    key = f"{town_name(municipality) if municipality else PROVINCE_WIDE}|{province}"
     towns = [s for s in db.scalars(select(Source).where(Source.kind == SourceKind.WEB_SEARCH, Source.deleted_at.is_(None)))
              if (s.config or {}).get(TOWN_SEARCH)]
     src = next((s for s in towns if s.config[TOWN_SEARCH] == key), None)
-    if src or not create or len(towns) >= get_settings().town_search_limit:
-        return src
     y = date.today().year
-    src = Source(name=f"Town search: {town_name(municipality)}, {province}", kind=SourceKind.WEB_SEARCH,
-                 category=ProviderType.LGU, url=f"{town_name(municipality)} {province} Philippines scholarship program application {y}",
+    # "iskolar": local programs are often named in Filipino (Iskolar ng Bayan, Iskolar sang Iloilo)
+    name, query = ((f"Town search: {town_name(municipality)}, {province}", f"{town_name(municipality)} {province} Philippines scholarship iskolar program application {y}")
+                   if municipality else (f"Province search: {province}", f"Provincial Government of {province} governor scholarship iskolar program application {y}"))
+    if src and create:
+        src.url = query  # keeps saved searches on the current wording
+    capped = municipality and sum(not s.config[TOWN_SEARCH].startswith(PROVINCE_WIDE + "|") for s in towns) >= get_settings().town_search_limit
+    if src or not create or capped:
+        return src
+    src = Source(name=name, kind=SourceKind.WEB_SEARCH, category=ProviderType.LGU, url=query,
                  config={TOWN_SEARCH: key, "max_results": 6}, interval_minutes=TOWN_INTERVAL)
     db.add(src)
     db.flush()
@@ -513,11 +522,11 @@ def run_now_if_serverless(db: Session, src: Source) -> None:
     db.refresh(src)
 
 
-def request_town_search(db: Session, municipality: str, province: str) -> dict:
+def request_town_search(db: Session, municipality: str | None, province: str) -> dict:
     """First request for a town queues one AI web search; later ones reuse what it saved until those deadlines pass."""
     src = town_source(db, municipality, province)
     if not src:
-        return {"state": "unavailable", "town": town_name(municipality), "province": province}
+        return {"state": "unavailable", "town": town_name(municipality) if municipality else province, "province": province}
     if town_state(db, src) not in ("searching", "queued") and town_due(db, src):
         src.enabled, src.next_scan_at = True, utcnow()  # the scheduler picks it up within a minute
     db.commit()
@@ -526,7 +535,8 @@ def request_town_search(db: Session, municipality: str, province: str) -> dict:
 
 
 def town_status(db: Session, src: Source) -> dict:
-    return {"state": town_state(db, src), "town": src.config[TOWN_SEARCH].split("|")[0], "province": src.config[TOWN_SEARCH].split("|")[1],
+    town, prov = src.config[TOWN_SEARCH].split("|")
+    return {"state": town_state(db, src), "town": prov if town == PROVINCE_WIDE else town, "province": prov,
             "found": town_found(db, src), "lastSearchedAt": src.last_success_at.isoformat() if src.last_success_at else None,
             "error": src.last_error if not src.last_success_at else None}
 
@@ -546,10 +556,13 @@ def name_source(db: Session, query: str, *, create: bool = True, max_results: in
     names = [s for s in db.scalars(select(Source).where(Source.kind == SourceKind.WEB_SEARCH, Source.deleted_at.is_(None)))
              if (s.config or {}).get(NAME_SEARCH)]
     src = next((s for s in names if s.config[NAME_SEARCH] == key), None)
+    query = f"{key} scholarship iskolar program Philippines application requirements {date.today().year}"
+    if src and create:
+        src.url = query
     if src or not create or len(names) >= get_settings().name_search_limit:
         return src
     src = Source(name=f"Name search: {key}", kind=SourceKind.WEB_SEARCH, category=ProviderType.OTHER,
-                 url=f"{key} scholarship program Philippines application requirements {date.today().year}",
+                 url=query,
                  config={NAME_SEARCH: key, "max_results": max_results}, interval_minutes=TOWN_INTERVAL)
     db.add(src)
     db.flush()

@@ -167,7 +167,7 @@ def test_town_searches_created_once_per_town(db):
     pipeline.sync_town_searches(db)
     pipeline.sync_town_searches(db)
     srcs = db.scalars(select(Source).where(Source.kind == SourceKind.WEB_SEARCH)).all()
-    assert len(srcs) == 1 and srcs[0].name == "Town search: Santa Cruz, Laguna" and "Santa Cruz Laguna Philippines scholarship program" in srcs[0].url
+    assert len(srcs) == 1 and srcs[0].name == "Town search: Santa Cruz, Laguna" and "Santa Cruz Laguna Philippines scholarship iskolar program" in srcs[0].url
 
 
 def test_town_search_reuses_saved_results_until_they_expire(db, monkeypatch):
@@ -185,6 +185,15 @@ def test_town_search_reuses_saved_results_until_they_expire(db, monkeypatch):
     s.status = S.CLOSED  # deadline passed -> nothing saved is still useful -> search Google again
     db.commit()
     assert pipeline.request_town_search(db, "Pagsanjan", "Laguna")["state"] == "queued"
+
+
+def test_province_search_targets_the_provincial_government_and_skips_the_town_cap(db, monkeypatch):
+    monkeypatch.setattr(pipeline, "run_now_if_serverless", lambda *_: None)
+    monkeypatch.setattr(pipeline.get_settings(), "town_search_limit", 0)  # towns capped out
+    assert pipeline.town_source(db, "Pagsanjan", "Laguna") is None
+    st = pipeline.request_town_search(db, None, "Laguna")
+    src = pipeline.town_source(db, None, "Laguna", create=False)
+    assert st["state"] == "queued" and st["town"] == "Laguna" and "Provincial Government of Laguna governor scholarship iskolar" in src.url
 
 
 def test_interrupted_job_is_closed_and_requeued(db):

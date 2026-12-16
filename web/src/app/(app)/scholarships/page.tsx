@@ -195,6 +195,8 @@ function CommandBar({ regions, signedIn, update }: { regions: Region[]; signedIn
     if (t) {
       try { await api("/town-search", { method: "POST", body: { municipality: t, province } }); }
       catch (x) { setErr(x instanceof Error ? x.message : "Town search failed"); }
+    } else if (province && signedIn && !q.trim()) {  // the province government's own programs; a failure just means saved results
+      api("/town-search", { method: "POST", body: { province } }).catch(() => {});
     }
     update({ q: q.trim() || null, region: t ? null : region || null, province: province || null, municipality: t || null, scope: null });
   }
@@ -234,7 +236,7 @@ function GeoBanner({ onDone, signedIn }: { onDone: () => void; signedIn: boolean
   const sp = useSearchParams();
   const mun = sp.get("municipality") ?? "";
   const prov = sp.get("province") ?? "";
-  const { data: st, reload: poll } = useApi<TownStatus>(mun && prov ? `/town-search?municipality=${encodeURIComponent(mun)}&province=${encodeURIComponent(prov)}` : null);
+  const { data: st, reload: poll } = useApi<TownStatus>(prov && !sp.get("q") ? `/town-search?province=${encodeURIComponent(prov)}${mun ? `&municipality=${encodeURIComponent(mun)}` : ""}` : null);
   const [busy, setBusy] = useState(false);
   const searching = busy || st?.state === "searching";
   const waiting = searching || st?.state === "queued";
@@ -246,10 +248,10 @@ function GeoBanner({ onDone, signedIn }: { onDone: () => void; signedIn: boolean
     const t = setInterval(poll, 15000);
     return () => clearInterval(t);
   }, [waiting, busy, poll, onDone]);
-  if (!mun || !prov || !st) return null;
+  if (!prov || !st) return null;
   async function run() {
     setBusy(true);
-    try { await api("/town-search", { method: "POST", body: { municipality: mun, province: prov } }); poll(); } finally { setBusy(false); }
+    try { await api("/town-search", { method: "POST", body: mun ? { municipality: mun, province: prov } : { province: prov } }); poll(); } finally { setBusy(false); }
   }
   const when = st.lastSearchedAt ? new Date(st.lastSearchedAt).toLocaleDateString("en-PH", { month: "short", day: "numeric" }) : null;
   return (
@@ -258,9 +260,10 @@ function GeoBanner({ onDone, signedIn }: { onDone: () => void; signedIn: boolean
         <span className={`size-2 shrink-0 rounded-full bg-brand-700 ${searching ? "live-dot" : ""}`} aria-hidden />
         {searching ? <>Searching the web for scholarships in {st.town}… results appear here automatically.</>
           : st.state === "queued" ? <>A web search for {st.town} is waiting for our next scheduled scan.</>
-          : st.state === "cached" ? <><strong className="font-semibold">{st.town}</strong>&nbsp;scanned {when ?? "recently"} · {st.found} local {st.found === 1 ? "program" : "programs"} saved</>
+          : st.state === "cached" ? <><strong className="font-semibold">{st.town}</strong>&nbsp;scanned {when ?? "recently"} · {st.found} {mun ? "local" : "provincial"} {st.found === 1 ? "program" : "programs"} saved</>
           : st.state === "failed" ? <>The web search for {st.town} didn&rsquo;t finish. It retries within a day.</>
           : st.state === "unavailable" ? <>New town searches are paused (search limit reached). Showing saved results.</>
+          : !mun ? <>{st.town}&rsquo;s provincial government programs haven&rsquo;t been searched yet.</>
           : <>{st.town} hasn&rsquo;t been searched yet.</>}
       </p>
       {(st.state === "new" || st.state === "queued") && !busy && signedIn && <button onClick={run} disabled={busy} className="shrink-0 text-left font-semibold underline underline-offset-2">Run live search for {st.town}</button>}
@@ -278,7 +281,7 @@ function PlaceNote({ regions, signedIn }: { regions: Region[]; signedIn: boolean
   const regionName = regions.find((r) => r.code === region)?.name ?? region;
   const place = mun ? `${mun}, ${prov}` : prov ?? regionName ?? "";
   const shows = mun ? <>programs found for {mun} and programs limited to {prov}. Nationwide programs are hidden while a town is set; remove the town to see them.</>
-    : prov ? <>nationwide programs plus programs limited to {prov} or its region.</>
+    : prov ? <>nationwide programs, programs limited to {prov} or its region, and the provincial government&rsquo;s own programs found by its search.</>
     : <>nationwide programs plus programs limited to {regionName} or one of its provinces.</>;
   const same = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
   const home = me && (me.municipality && me.province ? `${me.municipality}, ${me.province}` : me.province);
