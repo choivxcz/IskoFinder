@@ -1,0 +1,36 @@
+# Deletes every saved town and province search and the scholarships it found, so the next student who picks that
+# place triggers a fresh web search. By hand only, from the Actions tab: type DELETE to confirm, anything else is a dry run.
+name: Clear place searches
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type DELETE to delete. Anything else only lists what would be deleted.
+        required: false
+        default: ""
+
+concurrency: migrate
+
+jobs:
+  clear:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      ENV: production
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      SECRET_KEY: ${{ secrets.SECRET_KEY }}
+      FIELD_ENCRYPTION_KEY: ${{ secrets.FIELD_ENCRYPTION_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m app.clear_place_searches ${{ inputs.confirm == 'DELETE' && '--yes' || '' }}
