@@ -167,7 +167,7 @@ def test_town_searches_created_once_per_town(db):
     pipeline.sync_town_searches(db)
     pipeline.sync_town_searches(db)
     srcs = db.scalars(select(Source).where(Source.kind == SourceKind.WEB_SEARCH)).all()
-    assert len(srcs) == 1 and srcs[0].name == "Town search: Santa Cruz, Laguna" and "Santa Cruz Laguna Philippines scholarship iskolar program" in srcs[0].url
+    assert len(srcs) == 1 and srcs[0].name == "Town search: Santa Cruz, Laguna" and srcs[0].url.startswith("Iskolar ng Santa Cruz scholarship Santa Cruz Laguna Philippines")
 
 
 def test_town_search_reuses_saved_results_until_they_expire(db, monkeypatch):
@@ -193,7 +193,7 @@ def test_province_search_targets_the_provincial_government_and_skips_the_town_ca
     assert pipeline.town_source(db, "Pagsanjan", "Laguna") is None
     st = pipeline.request_town_search(db, None, "Laguna")
     src = pipeline.town_source(db, None, "Laguna", create=False)
-    assert st["state"] == "queued" and st["town"] == "Laguna" and "Provincial Government of Laguna governor scholarship iskolar" in src.url
+    assert st["state"] == "queued" and st["town"] == "Laguna" and src.url.startswith("Iskolar ng Laguna scholarship Provincial Government of Laguna governor")
 
 
 def test_interrupted_job_is_closed_and_requeued(db):

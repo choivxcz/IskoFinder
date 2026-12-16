@@ -469,8 +469,8 @@ def town_source(db: Session, municipality: str | None, province: str, *, create:
     src = next((s for s in towns if s.config[TOWN_SEARCH] == key), None)
     y = date.today().year
     # "iskolar": local programs are often named in Filipino (Iskolar ng Bayan, Iskolar sang Iloilo)
-    name, query = ((f"Town search: {town_name(municipality)}, {province}", f"{town_name(municipality)} {province} Philippines scholarship iskolar program application {y}")
-                   if municipality else (f"Province search: {province}", f"Provincial Government of {province} governor scholarship iskolar program application {y}"))
+    name, query = ((f"Town search: {town_name(municipality)}, {province}", f"Iskolar ng {town_name(municipality)} scholarship {town_name(municipality)} {province} Philippines program application {y}")
+                   if municipality else (f"Province search: {province}", f"Iskolar ng {province} scholarship Provincial Government of {province} governor program application {y}"))
     if src and create:
         src.url = query  # keeps saved searches on the current wording
     capped = municipality and sum(not s.config[TOWN_SEARCH].startswith(PROVINCE_WIDE + "|") for s in towns) >= get_settings().town_search_limit
