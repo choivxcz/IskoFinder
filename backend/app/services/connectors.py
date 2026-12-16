@@ -44,15 +44,35 @@ def _assert_public(url: str) -> None:
     if p.scheme not in ("http", "https") or not p.hostname:
         raise ValueError(f"Refusing non-http URL: {url}")
     for info in socket.getaddrinfo(p.hostname, None):
-        ip = ipaddress.ip_address(info[4][0])
-        if not ip.is_global or ip.is_multicast:
+        if not _public_ip(info[4][0]):
             raise ValueError(f"Refusing internal address for {p.hostname}")
+
+
+# NAT64 prefixes embed an IPv4 address; on an IPv6-only network they can reach internal IPv4 hosts.
+_NAT64 = (ipaddress.ip_network("64:ff9b::/96"), ipaddress.ip_network("64:ff9b:1::/48"))
+
+
+def _public_ip(addr: str) -> bool:
+    ip = ipaddress.ip_address(addr.split("%")[0])
+    if ip.version == 6 and (ip.ipv4_mapped or any(ip in n for n in _NAT64)):
+        return False
+    return ip.is_global and not ip.is_multicast
+
+
+def _assert_peer_public(response: httpx.Response) -> None:
+    """Checks the address the connection actually reached. The name check above runs before connecting, so a domain
+    whose DNS answer changes in between (DNS rebinding) could otherwise point the scanner at an internal host."""
+    stream = response.extensions.get("network_stream")
+    peer = stream.get_extra_info("server_addr") if stream else None
+    if peer and not _public_ip(str(peer[0])):
+        response.close()
+        raise ValueError(f"Refusing internal address reached for {response.request.url.host}")
 
 
 def _client() -> httpx.Client:
     # The hook re-checks each hop, so a public page cannot redirect the scanner to an internal address.
     return httpx.Client(timeout=20, follow_redirects=True, max_redirects=5, headers={"User-Agent": get_settings().http_user_agent},
-                        event_hooks={"request": [lambda req: _assert_public(str(req.url))]})
+                        event_hooks={"request": [lambda req: _assert_public(str(req.url))], "response": [_assert_peer_public]})
 
 
 @lru_cache(maxsize=256)

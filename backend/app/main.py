@@ -19,6 +19,8 @@ settings = get_settings()
 async def lifespan(app: FastAPI):
     if not settings.is_dev and (settings.secret_key.startswith("dev-only") or not settings.field_encryption_key):
         raise RuntimeError("SECRET_KEY and FIELD_ENCRYPTION_KEY must be set in non-development environments")
+    if not settings.is_dev and len(settings.secret_key) < 32:
+        logging.getLogger(__name__).warning("SECRET_KEY is shorter than 32 characters: replace it with a long random value")
     stop = asyncio.Event()
     task = asyncio.create_task(scheduler_loop(stop)) if settings.background_scheduler else None
     yield
@@ -29,8 +31,9 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="IskolarFinder API", version="1.0.0", lifespan=lifespan,
               docs_url="/api/docs" if settings.is_dev else None, openapi_url="/api/openapi.json" if settings.is_dev else None)
-app.add_middleware(CORSMiddleware, allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
-                   allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+_origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+# "*" with credentials would let any site send signed-in requests; the web app goes through its own proxy anyway.
+app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_credentials="*" not in _origins, allow_methods=["*"], allow_headers=["*"])
 
 
 @app.middleware("http")

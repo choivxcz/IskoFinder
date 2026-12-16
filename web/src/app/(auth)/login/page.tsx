@@ -23,7 +23,7 @@ function LoginForm() {
     setErr(null);
     try {
       const u = await login(email, password);
-      const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+      const safeNext = next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : null;
       router.push(safeNext ?? (u.role === "STUDENT" ? (u.hasProfile ? "/dashboard" : "/onboarding") : "/admin"));
     } catch (e) {
       setErr(e as Error);

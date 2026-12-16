@@ -186,7 +186,7 @@ class ScholarshipPatch(BaseModel):
     renewal_conditions: str | None = None
     application_method: str | None = None
     application_instructions: str | None = None
-    application_url: str | None = None
+    application_url: str | None = Field(None, max_length=1000, pattern=r"(?i)^https?://")
     is_fully_funded: bool | None = None
     has_application_fee: bool | None = None
     is_renewal_only: bool | None = None

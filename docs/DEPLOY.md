@@ -30,7 +30,7 @@ click it, open the failed step, and send the error to Claude before going on.
 Fill in these two lines in `iskofinder-secrets.txt` and save:
 
 - `ADMIN_EMAIL=` the email you'll sign in with as administrator.
-- `ADMIN_PASSWORD=` a new strong password (16+ characters). Don't reuse the local `[old password removed]`.
+- `ADMIN_PASSWORD=` a new strong password (16+ characters). Don't reuse any password you've used locally or elsewhere.
 
 ---
 

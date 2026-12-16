@@ -149,7 +149,8 @@ def ground(ex: Extracted, text: str, page_url: str | None) -> tuple[Extracted, d
             "evidence": q[0] if q else None,
         }
     # URLs must literally appear in the text (or be the page itself): blocks injected/hallucinated links.
-    if ex.application_url and ex.application_url not in text and ex.application_url != page_url:
+    if ex.application_url and (ex.application_url not in text and ex.application_url != page_url
+                               or not ex.application_url.lower().startswith(("http://", "https://"))):
         ex.application_url = None
         provenance.pop("application_url", None)
     # Benefits keep only grounded or plausibly-interpreted entries; evidence check per row.

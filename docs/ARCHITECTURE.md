@@ -28,6 +28,8 @@ sources ─► connectors ─► announcements ─► extraction ─► groundin
 
 ## Security and privacy
 
+The full security write-up, with each control and the remaining gaps, is in [SECURITY.md](SECURITY.md).
+
 - **Authentication:** bcrypt with a SHA-256 prehash. JWT sessions in an httpOnly SameSite=Lax cookie on the web and a Bearer token in SecureStore on mobile.
 - **Roles:** STUDENT, VERIFIER, ADMIN. Source management, users and the audit log are admin-only.
 - **Rate limits** on registration, login and chat. Security headers on every response; `no-store` on personal endpoints.

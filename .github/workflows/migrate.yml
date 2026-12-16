@@ -1,6 +1,9 @@
 # Brings the Neon database up to date (alembic) and makes sure the admin account and sources exist.
 # Runs on every push to main that touches the backend, and by hand from the Actions tab.
 name: Migrate database
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]

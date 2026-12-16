@@ -1,6 +1,9 @@
 # The serverless scheduler: every 30 minutes, ask the API to run the sources that are due (up to ~200 s per call).
 # Vercel Cron also calls it once a day for maintenance. GitHub may start scheduled runs a few minutes late.
 name: Scan sources
+permissions:
+  contents: read
+
 on:
   schedule:
     - cron: "*/30 * * * *"
