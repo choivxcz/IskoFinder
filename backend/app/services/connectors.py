@@ -166,13 +166,17 @@ def webpage(source: Source, client: httpx.Client) -> list[FetchedItem]:
 NO_FETCH = re.compile(r"(^|\.)(facebook\.com|fb\.com|fb\.watch|instagram\.com|tiktok\.com|x\.com|twitter\.com)$", re.I)
 
 
-def tavily_search(query: str, max_results: int, client: httpx.Client) -> list[tuple[str, str, str]]:
+MIN_PAGE_TEXT = 300
+
+
+def tavily_search(query: str, max_results: int, client: httpx.Client, domains: list[str] | None = None) -> list[tuple[str, str, str]]:
     """Tavily search API: (url, title, snippet). Advanced depth (2 credits) returns the passages that match the query,
     which is what carries the who/what/when/where for results we may not open (Facebook posts)."""
     r = client.post("https://api.tavily.com/search", timeout=60,
                     headers={"Authorization": f"Bearer {get_settings().tavily_api_key}"},
                     json={"query": query, "search_depth": "advanced", "chunks_per_source": 3,
-                          "max_results": max_results, "time_range": "year"})
+                          "max_results": max_results, "time_range": "year",
+                          **({"include_domains": domains} if domains else {})})
     if r.status_code in (401, 403):
         raise ConnectorUnavailable("Tavily rejected the API key (TAVILY_API_KEY)")
     if r.status_code in (429, 432, 433):
@@ -188,7 +192,7 @@ def web_search(source: Source, client: httpx.Client) -> list[FetchedItem]:
     llm = get_llm()
     try:
         if get_settings().tavily_api_key:
-            results = tavily_search(query, n, client)
+            results = tavily_search(query, n, client, source.config.get("include_domains"))
         elif llm:
             results = llm.web_search(query, max_results=n)
         else:
@@ -204,7 +208,9 @@ def web_search(source: Source, client: httpx.Client) -> list[FetchedItem]:
                 items.append(lead)
             continue
         try:
-            items.append(_page_item(url, client))
+            page = _page_item(url, client)
+            # a page built by JavaScript reads as (almost) nothing: the search engine's passages say more
+            items.append(lead if snippet and len(page.text) < MIN_PAGE_TEXT else page)
         except Exception as ex:  # blocked, robots.txt, gone: fall back to the summary when there is one
             log.info("search result not fetched %s: %s", url, ex)
             if snippet:

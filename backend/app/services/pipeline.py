@@ -352,7 +352,8 @@ def ingest(db: Session, item: FetchedItem, source: Source | None, job: Discovery
     st, why = status_engine.classify(today=_today(), opens_on=parse_iso(ex.opens_on), closes_on=parse_iso(ex.closes_on),
                                      is_renewal_only=ex.is_renewal_only, accepting_explicit=ex.accepting_now_explicit,
                                      program_ongoing=ex.program_ongoing, published_on=parse_iso(ex.published_on) or item.published_at)
-    if st in (S.CLOSED, S.RENEWAL):  # only openings are kept; existing records still close by date on their own
+    # A closed call is kept (shown as Closed with its last dates); a renewal notice is for current scholars only.
+    if st == S.RENEWAL:
         ann.state, ann.classification_reason = AS.SKIPPED, f"Not an opening: {why}"
         return "SKIPPED", None
     s, created = upsert_scholarship(db, ex, pm, ann, source, is_demo=is_demo)
@@ -365,6 +366,23 @@ def ingest(db: Session, item: FetchedItem, source: Source | None, job: Discovery
     ann.classification_reason = ex.classification_reason
     rematch_scholarship(db, s)
     return ("CREATED" if created else "UPDATED"), s
+
+
+def reprocess_closed_skips(db: Session, limit: int = 10) -> int:
+    """Calls skipped only because their deadline had passed (before closed calls were kept) are read again from the
+    saved text, so they show as Closed with their last dates. No web search; one AI call each, a few per day."""
+    old = db.scalars(select(DiscoveredAnnouncement).where(
+        DiscoveredAnnouncement.state == AS.SKIPPED,
+        DiscoveredAnnouncement.classification_reason.like("Not an opening: Deadline passed%")).limit(limit)).all()
+    for a in old:
+        item = FetchedItem(url=a.url, title=a.title, text=a.content_text, published_at=a.published_at,
+                           lead=a.content_text.startswith("Web search summary"))
+        src = a.source
+        db.delete(a)
+        db.flush()
+        ingest(db, item, src, None)
+        db.commit()
+    return len(old)
 
 
 def run_source(db: Session, source_id: int, trigger: str = "SCHEDULED") -> DiscoveryJob:
@@ -586,6 +604,36 @@ def sync_common_searches(db: Session) -> int:
     return queued
 
 
+# Providers' own sites. Most block automated readers or build their pages with JavaScript, so we ask the search
+# engine for pages on these domains only: pages we may open are read in full, the rest by the search engine's passages.
+OFFICIAL_SEARCHES = [
+    ("DOST-SEI", "DOST-SEI scholarship application period deadline", ["sei.dost.gov.ph"]),
+    ("CHED and UniFAST", "CHED UniFAST scholarship application deadline", ["ched.gov.ph", "unifast.gov.ph"]),
+    ("TESDA", "TESDA scholarship application", ["tesda.gov.ph"]),
+    ("OWWA", "OWWA scholarship application deadline", ["owwa.gov.ph"]),
+    ("Foundations", "scholarship application deadline", ["sm-foundation.org", "megaworldfoundation.com",
+                                                          "ayalafoundation.org", "mbfoundation.org.ph", "landbank.com"]),
+]
+OFFICIAL_INTERVAL = 7 * 24 * 60  # weekly: 5 searches x 2 Tavily credits
+
+
+def sync_official_searches(db: Session) -> int:
+    """Make sure each official-site search exists, keeping its domains and query current. Returns how many were added."""
+    have = {(s.config or {}).get("official"): s for s in db.scalars(select(Source).where(
+        Source.kind == SourceKind.WEB_SEARCH, Source.deleted_at.is_(None)))}
+    added = 0
+    for name, query, domains in OFFICIAL_SEARCHES:
+        src = have.get(name)
+        if not src:
+            src = Source(name=f"Official sites: {name}", kind=SourceKind.WEB_SEARCH, category=ProviderType.OTHER,
+                         interval_minutes=OFFICIAL_INTERVAL)
+            db.add(src)
+            added += 1
+        src.url, src.config = query, {**(src.config or {}), "official": name, "include_domains": domains, "max_results": 6}
+    db.commit()
+    return added
+
+
 def sync_town_searches(db: Session) -> int:
     """Daily: make sure every student's town has a search, and re-queue only towns whose saved results expired."""
     if not get_settings().town_search_enabled:
@@ -609,6 +657,8 @@ def daily_maintenance(db: Session, today: date | None = None) -> dict:
     """Recompute time-dependent statuses, notify status changes and upcoming deadlines."""
     sync_town_searches(db)
     sync_common_searches(db)
+    sync_official_searches(db)
+    reprocess_closed_skips(db)
     today = today or date.today()
     changed = 0
     for s in db.scalars(select(Scholarship).where(*visible_filter()).options(selectinload(Scholarship.periods))):

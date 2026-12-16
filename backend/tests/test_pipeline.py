@@ -69,7 +69,9 @@ def test_statuses_for_scenarios(db):
     got = {k: pipeline.ingest(db, item(k), src, None)[1] for k in ("conflict", "upcoming", "facebook")}
     assert got["conflict"].status == S.UNVERIFIED
     assert got["upcoming"].status == S.UPCOMING
-    assert [pipeline.ingest(db, item(k), src, None)[0] for k in ("closed", "renewal")] == ["SKIPPED", "SKIPPED"]
+    out, closed = pipeline.ingest(db, item("closed"), src, None)
+    assert out == "CREATED" and closed.status == S.CLOSED  # kept and shown as Closed with its last dates
+    assert pipeline.ingest(db, item("renewal"), src, None)[0] == "SKIPPED"
     assert got["facebook"].status == S.CLOSING_SOON
     assert pipeline.ingest(db, item("not_scholarship"), src, None)[0] == "NOT_SCHOLARSHIP"
 
@@ -142,13 +144,14 @@ def test_daily_maintenance_closes_and_reminds(db):
     assert s.status == S.CLOSED
 
 
-def test_closed_announcement_is_not_stored(db):
+def test_closed_announcement_is_kept_as_closed_with_its_last_dates(db):
     text = ("Scholarship program for college students. Applications are open from January 5, 2020 "
             "until the deadline on February 10, 2020. Grant covers tuition.")
     out, s = pipeline.ingest(db, FetchedItem(url="https://ex.example/old", title="Old Scholarship 2020", text=text),
                              source(db), None)
-    assert (out, s) == ("SKIPPED", None)
-    assert db.scalar(select(func.count()).select_from(Scholarship)) == 0
+    assert out == "CREATED" and s.status == S.CLOSED
+    assert s.current_period.closes_on == date(2020, 2, 10)
+    assert db.scalar(select(func.count()).select_from(Scholarship).where(*pipeline.visible_filter())) == 1
 
 
 def test_search_lead_shown_with_unverified_status(db):
@@ -306,3 +309,41 @@ def test_card_never_shows_a_yearly_sum_as_monthly():
     for period, amount, shown in [("MONTHLY", 8000, 8000), ("YEAR", 70000, None), (None, 5000, None), ("MONTHLY", 70000, None)]:
         s.benefits = [Benefit(kind=BenefitKind.MONTHLY_ALLOWANCE, amount=amount, period=period, description="d")]
         assert card(s)["monthlyAllowance"] == shown, (period, amount)
+
+
+def test_official_site_searches_are_limited_to_their_domains(db, monkeypatch):
+    from app.models import Source, SourceKind
+    from app.services import connectors
+    assert pipeline.sync_official_searches(db) == len(pipeline.OFFICIAL_SEARCHES)
+    assert pipeline.sync_official_searches(db) == 0  # idempotent
+    src = next(s for s in db.scalars(select(Source).where(Source.kind == SourceKind.WEB_SEARCH)) if s.config.get("official") == "DOST-SEI")
+    assert src.interval_minutes == pipeline.OFFICIAL_INTERVAL
+    sent = {}
+    monkeypatch.setattr(connectors.get_settings(), "tavily_api_key", "k")
+    monkeypatch.setattr(connectors, "tavily_search", lambda q, n, c, domains=None: sent.update(domains=domains) or [])
+    connectors.web_search(src, None)
+    assert sent["domains"] == ["sei.dost.gov.ph"]
+
+
+def test_empty_javascript_page_falls_back_to_search_passages(monkeypatch):
+    from app.models import Source, SourceKind
+    from app.services import connectors
+    monkeypatch.setattr(connectors.get_settings(), "tavily_api_key", "k")
+    monkeypatch.setattr(connectors, "tavily_search", lambda *a, **k: [("https://sei.example.gov.ph/a", "Call", "Apply until 30 August 2027.")])
+    monkeypatch.setattr(connectors, "_page_item", lambda url, c: FetchedItem(url=url, title="Call", text="Loading..."))
+    [item] = connectors.web_search(Source(kind=SourceKind.WEB_SEARCH, url="q", config={}), None)
+    assert "30 August 2027" in item.text and item.lead
+
+
+def test_old_deadline_skips_are_read_again_as_closed(db):
+    from app.models import AnnouncementState as AS, DiscoveredAnnouncement
+    text = ("Scholarship program for college students. Applications are open from January 5, 2020 "
+            "until the deadline on February 10, 2020. Grant covers tuition.")
+    db.add(DiscoveredAnnouncement(source=source(db), url="https://ex.example/old", title="Old Scholarship 2020",
+                                  content_text=text, content_hash="h", state=AS.SKIPPED,
+                                  classification_reason="Not an opening: Deadline passed on February 10, 2020"))
+    db.commit()
+    assert pipeline.reprocess_closed_skips(db) == 1
+    s = db.scalar(select(Scholarship))
+    assert s.status == S.CLOSED and s.current_period.closes_on == date(2020, 2, 10)
+    assert pipeline.reprocess_closed_skips(db) == 0

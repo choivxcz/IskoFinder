@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Bell, Bot, Compass, House, ListChecks, LogOut, Network, Search, Settings, Shield, UserRound } from "lucide-react";
 import { api, useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { timeAgo } from "@/lib/format";
+import { DISCLAIMER, timeAgo } from "@/lib/format";
 import type { Notification } from "@/lib/types";
 import { Logo } from "./Logo";
 
@@ -212,6 +212,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main id="main" className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6 md:py-8 lg:px-10 lg:py-10">{children}</main>
+        <footer className="mx-auto max-w-[1280px] border-t border-line px-4 py-5 pb-24 text-[12px] leading-relaxed text-muted sm:px-6 lg:px-10 lg:pb-5">{DISCLAIMER} <Link href="/privacy" className="underline hover:text-ink">Privacy notice</Link></footer>
       </div>
 
       <nav aria-label="Main mobile" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-40 grid border-t border-line bg-canvas/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">

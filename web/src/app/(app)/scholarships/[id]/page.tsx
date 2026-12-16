@@ -8,7 +8,7 @@ import { Badge, Button, ButtonLink, ErrorNote, Skeleton } from "@/components/ui"
 import { useToast } from "@/components/Toast";
 import { ApiError, api, useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { BENEFIT, LEVEL, MATCH, daysUntil, deadlineText, fmtDate, peso, timeAgo } from "@/lib/format";
+import { BENEFIT, DISCLAIMER, LEVEL, MATCH, daysUntil, deadlineText, fmtDate, peso, timeAgo } from "@/lib/format";
 import { lenis } from "@/lib/motion";
 import type { Application, Detail } from "@/lib/types";
 
@@ -262,7 +262,7 @@ export default function ScholarshipPage() {
             </>}
           </div>
 
-          <p className="px-1 text-[12.5px] leading-relaxed text-muted">An eligibility check never guarantees selection. The provider makes the final decision.</p>
+          <p className="px-1 text-[12.5px] leading-relaxed text-muted">{DISCLAIMER} The provider makes the final decision.</p>
         </aside>
       </div>
 

@@ -41,12 +41,14 @@ export function fmtDate(iso: string | null, opts: Intl.DateTimeFormatOptions = {
 export function deadlineText(closesOn: string | null, status: Status): string {
   if (!closesOn) return status === "OPEN" ? "No deadline stated" : "Deadline not disclosed";
   const n = daysUntil(closesOn)!;
-  if (n < 0) return `Closed ${fmtDate(closesOn, { month: "short", day: "numeric" })}`;
+  if (n < 0) return `Closed ${fmtDate(closesOn, { month: "short", day: "numeric", year: "numeric" })}`;
   if (n === 0) return "Closes today";
   if (n === 1) return "1 day left";
   if (n <= 45) return `${n} days left`;
   return `Due ${fmtDate(closesOn, { month: "short", day: "numeric" })}`;
 }
+
+export const DISCLAIMER = "IskolarFinder is an independent directory, not affiliated with, endorsed by or acting for any scholarship provider or government agency. Details come from public announcements and can be outdated: always confirm with the official source before you apply. An eligibility check never guarantees selection.";
 
 export const peso = (n: number) => `₱${n.toLocaleString("en-PH", { maximumFractionDigits: 0 })}`;
 

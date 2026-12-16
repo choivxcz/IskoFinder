@@ -8,7 +8,7 @@ import { Badge, ButtonLink } from "@/components/ui";
 import { DeadlineChip, EligibilityChecks, MatchRuler, ProvenanceTag, RowSkeleton, ScholarshipRow, StatusBadge, ruleSummary } from "@/components/scholarship";
 import { useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { timeAgo } from "@/lib/format";
+import { DISCLAIMER, timeAgo } from "@/lib/format";
 import { gsap, lenis, useGSAP } from "@/lib/motion";
 import type { Activity, Card, Check } from "@/lib/types";
 
@@ -334,7 +334,7 @@ function Footer() {
       <div className={`${WRAP} grid gap-10 py-14 md:grid-cols-[1.4fr_1fr_1fr_1fr]`}>
         <div className="max-w-sm">
           <Logo />
-          <p className="mt-4 text-[13.5px] leading-relaxed text-muted">Scholarship information comes from public announcements. Always confirm the details with the provider before you apply.</p>
+          <p className="mt-4 text-[13.5px] leading-relaxed text-muted">{DISCLAIMER}</p>
         </div>
         {FOOT.map(([h, links]) => (
           <div key={h}>
