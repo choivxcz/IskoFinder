@@ -10,7 +10,8 @@ Tick each box before a public launch, and again after big changes. ✅ checked i
 - ⚠️ Live admin password changed after F1
 - ⚠️ `SECRET_KEY` is random and 32+ characters
 - ❌ Email verification and password reset
-- ❌ Two-factor sign-in for admins and verifiers
+- ✅ Two-step sign-in required for admins and verifiers (tested)
+- ⚠️ Every staff account has set it up (Users page, Two-step column)
 
 ## Access control
 - ✅ Every admin route blocks visitors and students; admin-only routes block verifiers (tested)

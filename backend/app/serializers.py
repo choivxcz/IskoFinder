@@ -83,7 +83,8 @@ def application_out(a: Application) -> dict:
 
 def user_out(u: User) -> dict:
     return {"id": u.id, "email": u.email, "fullName": u.full_name, "role": u.role.value, "isActive": u.is_active,
-            "createdAt": _d(u.created_at), "hasProfile": bool(u.profile and u.profile.education_level)}
+            "createdAt": _d(u.created_at), "hasProfile": bool(u.profile and u.profile.education_level),
+            "twoFactor": bool(u.totp_enabled)}
 
 
 def source_out(s: Source) -> dict:

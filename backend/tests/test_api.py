@@ -1,4 +1,5 @@
 """API integration: auth, RBAC, privacy/consent, discovery directory, tracker, admin verification, assistant, graph."""
+from app import totp
 from app.db import SessionLocal
 from app.models import Role, User
 from app.security import hash_password
@@ -28,10 +29,14 @@ def register(client, email="juan@example.org"):
 
 
 def staff(client, role=Role.ADMIN, email="admin@example.org"):
+    """A staff account with two-step sign-in on, signed in the real way: password, then an authenticator code."""
+    secret = totp.new_secret()
     with SessionLocal() as db:
-        db.add(User(email=email, password_hash=hash_password("admin-password-1"), full_name="Admin", role=role))
+        db.add(User(email=email, password_hash=hash_password("admin-password-1"), full_name="Admin", role=role,
+                    totp_secret=secret, totp_enabled=True))
         db.commit()
     r = client.post("/api/auth/login", json={"email": email, "password": "admin-password-1"})
+    r = client.post("/api/auth/2fa/login", json={"mfa_token": r.json()["mfaToken"], "code": totp.code_at(secret, totp.now_step())})
     return {"Authorization": f"Bearer {r.json()['token']}"}
 
 

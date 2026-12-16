@@ -23,8 +23,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   useEffect(() => {
     if (ready && !user) router.replace(`/login?next=${encodeURIComponent(path)}`);
     else if (ready && user && !staff) router.replace("/dashboard");
+    else if (ready && staff && !user.twoFactor) router.replace("/two-factor");
   }, [ready, user, staff, path, router]);
-  if (!staff) return <div className="grid min-h-dvh place-items-center"><div className="size-8 animate-spin rounded-full border-2 border-line-2 border-t-ink" /></div>;
+  if (!staff || !user.twoFactor) return <div className="grid min-h-dvh place-items-center"><div className="size-8 animate-spin rounded-full border-2 border-line-2 border-t-ink" /></div>;
   const nav = NAV.filter((n) => !n.admin || user.role === "ADMIN");
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[232px_1fr]">

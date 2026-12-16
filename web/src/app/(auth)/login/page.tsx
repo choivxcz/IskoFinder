@@ -3,17 +3,25 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Button, ErrorNote, Field, Input } from "@/components/ui";
+import type { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import type { User } from "@/lib/types";
 
 function LoginForm() {
-  const { login } = useAuth();
+  const { login, finishLogin } = useAuth();
   const router = useRouter();
   const next = useSearchParams().get("next");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [code, setCode] = useState("");
   const [err, setErr] = useState<{ message: string } | null>(null);
-  const [fe, setFe] = useState<{ email?: string; password?: string }>({});
+  const [fe, setFe] = useState<{ email?: string; password?: string; code?: string }>({});
   const [busy, setBusy] = useState(false);
+  function go(u: User) {
+    const safeNext = next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : null;
+    router.push(safeNext ?? (u.role === "STUDENT" ? (u.hasProfile ? "/dashboard" : "/onboarding") : "/admin"));
+  }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const bad = { email: /^\S+@\S+\.\S+$/.test(email.trim()) ? undefined : "Enter the email you registered with.", password: password ? undefined : "Enter your password." };
@@ -22,14 +30,37 @@ function LoginForm() {
     setBusy(true);
     setErr(null);
     try {
-      const u = await login(email, password);
-      const safeNext = next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : null;
-      router.push(safeNext ?? (u.role === "STUDENT" ? (u.hasProfile ? "/dashboard" : "/onboarding") : "/admin"));
+      const r = await login(email, password);
+      if ("mfaToken" in r) { setMfaToken(r.mfaToken); setBusy(false); } else go(r);
     } catch (e) {
       setErr(e as Error);
       setBusy(false);
     }
   }
+  async function submitCode(e: React.FormEvent) {
+    e.preventDefault();
+    if (code.trim().length < 6) { setFe({ code: "Enter the 6-digit code from your authenticator app." }); return; }
+    setFe({});
+    setBusy(true);
+    setErr(null);
+    try {
+      go(await finishLogin(mfaToken!, code));
+    } catch (e) {
+      // an expired sign-in starts over from the password
+      if ((e as ApiError).message.startsWith("Your sign-in expired")) { setMfaToken(null); setCode(""); }
+      setErr(e as Error);
+      setBusy(false);
+    }
+  }
+  if (mfaToken) return (
+    <form onSubmit={submitCode} className="space-y-5" noValidate>
+      <ErrorNote error={err} />
+      <p className="text-ink-2">Open your authenticator app and enter the 6-digit code for IskolarFinder. Lost your phone? Enter one of your backup codes.</p>
+      <Field label="Code" error={fe.code}>{(id) => <Input id={id} inputMode="text" autoComplete="one-time-code" autoFocus required value={code} aria-invalid={!!fe.code} onChange={(e) => setCode(e.target.value)} className="font-mono tracking-[0.2em]" />}</Field>
+      <Button type="submit" size="lg" className="w-full" loading={busy}>Verify and sign in</Button>
+      <button type="button" className="text-sm font-semibold text-brand-700 hover:underline" onClick={() => { setMfaToken(null); setCode(""); setErr(null); }}>Use a different account</button>
+    </form>
+  );
   return (
     <form onSubmit={submit} className="space-y-5" noValidate>
       <ErrorNote error={err} />

@@ -31,8 +31,8 @@ export default function UsersPage() {
       </div>
       {!data ? <Skeleton className="h-80" /> : (
         <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-          <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="border-b border-line bg-wash/60 text-[12px] text-muted"><tr><th className="px-4 py-3 font-medium">User</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Account</th><th className="px-4 py-3">Joined</th></tr></thead>
+          <table className="w-full min-w-[760px] text-left text-sm">
+            <thead className="border-b border-line bg-wash/60 text-[12px] text-muted"><tr><th className="px-4 py-3 font-medium">User</th><th className="px-4 py-3">Role</th><th className="px-4 py-3">Account</th><th className="px-4 py-3">Two-step</th><th className="px-4 py-3">Joined</th></tr></thead>
             <tbody className="divide-y divide-line">
               {rows.map((u) => (
                 <tr key={u.id}>
@@ -46,6 +46,14 @@ export default function UsersPage() {
                     <button disabled={u.id === me?.id} onClick={() => patch(u, { is_active: !u.isActive })} className="pressable disabled:opacity-50">
                       <Badge tone={u.isActive ? "green" : "red"}>{u.isActive ? "Active" : "Suspended"}</Badge>
                     </button>
+                  </td>
+                  <td className="px-4 py-3">
+                    {u.role === "STUDENT" ? <span className="text-muted">-</span> : u.twoFactor ? (
+                      <span className="flex items-center gap-2"><Badge tone="green">On</Badge>
+                        {u.id !== me?.id && <button className="text-[12.5px] font-semibold text-brand-700 hover:underline"
+                          onClick={() => confirm(`Reset two-step sign-in for ${u.fullName}? They will set it up again at their next sign-in, and every device they are signed in on is signed out.`) && patch(u, { reset_two_factor: true })}>Reset</button>}
+                      </span>
+                    ) : <Badge tone="gray">Not set up</Badge>}
                   </td>
                   <td className="px-4 py-3 text-muted" title={u.createdAt}>{timeAgo(u.createdAt)}</td>
                 </tr>

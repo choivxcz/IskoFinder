@@ -395,6 +395,8 @@ def update_user(uid: int, body: UserPatch, request: Request, user: User = Depend
         u.role = Role(body.role)
     if body.is_active is not None:
         u.is_active = body.is_active
+    if body.reset_two_factor:  # a lost phone: the user sets two-step sign-in up again at their next sign-in
+        u.totp_secret, u.totp_enabled, u.totp_last_step, u.backup_codes = None, False, None, None
     u.token_version = (u.token_version or 0) + 1  # a changed role or a deactivation takes effect on every open session
     audit(db, user, "USER_UPDATE", "user", uid, body.model_dump(exclude_none=True), request)
     db.commit()

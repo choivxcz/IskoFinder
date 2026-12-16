@@ -21,7 +21,7 @@ This report does not claim the platform is secure or cannot be hacked. It lists 
 | F9 | Weak `SECRET_KEY` accepted outside development | Needs validation | Startup warning added |
 | F10 | Registration reveals whether an email has an account | Low | Open (design choice) |
 | F11 | Per-account login limit lets anyone lock a known account for 15 minutes | Low | Open |
-| F12 | No email verification, password reset or staff 2FA | Medium (missing control) | Open |
+| F12 | No email verification, password reset or staff 2FA | Medium (missing control) | Staff 2FA done (Dec 17); email verification and reset open |
 | F13 | Session tokens last 7 days and are also returned in the login body | Low | Open (mobile needs the body) |
 | F14 | CSP allows `'unsafe-inline'` scripts | Low | Open |
 | F15 | Client IP on Vercel depends on `PROXY_SECRET`; without it all web users share one rate-limit bucket | Needs validation | Open |

@@ -225,3 +225,14 @@ Ranked by how much they matter for a public launch.
 | Privacy notice | `web/src/app/privacy/page.tsx` |
 
 Audit results, fixes and open items: [SECURITY_AUDIT_REPORT.md](SECURITY_AUDIT_REPORT.md), [SECURITY_REMEDIATION_PLAN.md](SECURITY_REMEDIATION_PLAN.md), [SECURITY_TEST_RESULTS.md](SECURITY_TEST_RESULTS.md), [SECURITY_CHECKLIST.md](SECURITY_CHECKLIST.md).
+
+## Two-step sign-in (staff)
+
+Admins and verifiers must use an authenticator app. Until they set it up, sign-in works but every staff route answers 403 and the website sends them to `/two-factor`.
+
+- `POST /api/auth/login` answers `{mfaRequired, mfaToken}` instead of a session for an account with it on. The `mfaToken` lasts 5 minutes and is refused as a session.
+- `POST /api/auth/2fa/login` takes that token and a 6-digit code or a backup code. 5 wrong codes per account in 5 minutes, then a wait. A code works once (the last used time step is stored).
+- `POST /api/auth/2fa/setup` and `/enable` switch it on; enabling signs out sessions opened with the password alone and returns 10 one-time backup codes.
+- The secret is encrypted like the financial fields; backup codes are stored only as SHA-256 hashes.
+- An admin can reset another person's two-step sign-in on the Users page (lost phone).
+- Every admin locked out (phone and backup codes lost): run against the database `UPDATE users SET totp_enabled = false, totp_secret = NULL, backup_codes = NULL, token_version = token_version + 1 WHERE email = '<admin email>';` then sign in and set it up again.

@@ -170,6 +170,11 @@ class User(Timestamped, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # bump = sign out everywhere
+    # Two-step sign-in (staff): the secret is encrypted at rest; backup codes are stored only as SHA-256 hashes.
+    totp_secret: Mapped[str | None] = mapped_column(EncryptedString)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=sa_false())
+    totp_last_step: Mapped[int | None] = mapped_column(Integer)
+    backup_codes: Mapped[list | None] = mapped_column(JSONType)
 
     profile: Mapped[StudentProfile | None] = relationship(back_populates="user", cascade="all, delete-orphan", uselist=False)
     financial: Mapped[FinancialProfile | None] = relationship(cascade="all, delete-orphan", uselist=False)

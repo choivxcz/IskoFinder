@@ -39,7 +39,7 @@ export interface Application {
   scholarship?: Card;
 }
 
-export interface User { id: number; email: string; fullName: string; role: "STUDENT" | "ADMIN" | "VERIFIER"; isActive: boolean; createdAt: string; hasProfile: boolean }
+export interface User { id: number; email: string; fullName: string; role: "STUDENT" | "ADMIN" | "VERIFIER"; isActive: boolean; createdAt: string; hasProfile: boolean; twoFactor: boolean }
 
 export interface Profile {
   fullName: string; email: string; birthDate: string | null; citizenship: string | null; region: string | null; province: string | null;

@@ -28,7 +28,6 @@ Findings refer to [SECURITY_AUDIT_REPORT.md](SECURITY_AUDIT_REPORT.md). Ordered 
 | Finding | Proposal | Trade-off |
 |---|---|---|
 | F12 | Email verification and password reset through a mail provider (Resend, Postmark, SES) | A paid or free-tier account; a privacy-notice update |
-| F12 | TOTP 2FA for admin and verifier accounts | About a day of work; staff need an authenticator app |
 | F13 | Shorten web sessions to 1 day with sliding renewal; keep 7 days for mobile | Users sign in more often |
 | F10 | Answer register the same way for new and existing emails, once verification emails exist | Depends on F12 |
 | F11 | Replace the account lock with a growing delay, or a CAPTCHA after failures | CAPTCHA adds a third party |

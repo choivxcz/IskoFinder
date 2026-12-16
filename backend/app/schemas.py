@@ -27,6 +27,14 @@ class Login(BaseModel):
     password: str = Field(max_length=200)
 
 
+class TwoFactorCode(BaseModel):
+    code: str = Field(min_length=6, max_length=20)
+
+
+class TwoFactorLogin(TwoFactorCode):
+    mfa_token: str = Field(max_length=1000)
+
+
 class ProfileIn(BaseModel):
     full_name: str | None = Field(None, min_length=2, max_length=200)
     birth_date: date | None = None
@@ -205,3 +213,4 @@ class ScholarshipPatch(BaseModel):
 class UserPatch(BaseModel):
     role: Literal["STUDENT", "ADMIN", "VERIFIER"] | None = None
     is_active: bool | None = None
+    reset_two_factor: bool = False

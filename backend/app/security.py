@@ -17,6 +17,8 @@ from .models import AuditLog, RateHit, Role, User, utcnow
 
 COOKIE = "if_session"
 ALG = "HS256"
+MFA_MINUTES = 5
+TWO_FACTOR_SETUP = "Set up two-step sign-in to use the staff console"
 
 
 def _prehash(pw: str) -> bytes:
@@ -42,6 +44,22 @@ def create_token(user: User) -> str:
                        "exp": now + timedelta(minutes=s.access_token_minutes)}, s.secret_key, algorithm=ALG)
 
 
+def create_mfa_token(user: User) -> str:
+    """Proves the password was right, for MFA_MINUTES; only /auth/2fa/login accepts it, never as a session."""
+    s = get_settings()
+    now = utcnow()
+    return jwt.encode({"sub": str(user.id), "ver": user.token_version or 0, "purpose": "mfa", "iat": now,
+                       "exp": now + timedelta(minutes=MFA_MINUTES)}, s.secret_key, algorithm=ALG)
+
+
+def read_mfa_token(tok: str) -> tuple[int, int] | None:
+    try:
+        data = jwt.decode(tok, get_settings().secret_key, algorithms=[ALG])
+    except jwt.PyJWTError:
+        return None
+    return (int(data["sub"]), data.get("ver", 0)) if data.get("purpose") == "mfa" else None
+
+
 def _token(request: Request) -> str | None:
     auth = request.headers.get("authorization", "")
     if auth.lower().startswith("bearer "):
@@ -56,6 +74,8 @@ def optional_user(request: Request, db: Session = Depends(get_db)) -> User | Non
     try:
         data = jwt.decode(tok, get_settings().secret_key, algorithms=[ALG])
     except jwt.PyJWTError:
+        return None
+    if data.get("purpose"):
         return None
     user = db.get(User, int(data["sub"]))
     if not user or not user.is_active or user.deleted_at or data.get("ver", 0) != (user.token_version or 0):
@@ -73,6 +93,8 @@ def require(*roles: Role):
     def dep(user: User = Depends(current_user)) -> User:
         if user.role not in roles:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient permissions")
+        if user.role != Role.STUDENT and not user.totp_enabled:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, TWO_FACTOR_SETUP)
         return user
     return dep
 
