@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { ArrowRight, Bookmark, CalendarClock, Check, CircleHelp, MapPin, ShieldCheck, Sparkles, X, Eye } from "lucide-react";
+import { ArrowRight, Bookmark, CalendarClock, Check, CircleHelp, ExternalLink, Globe, MapPin, ShieldCheck, Sparkles, X, Eye } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { BENEFIT, LEVEL, MATCH, STATUS, daysUntil, deadlineText, peso } from "@/lib/format";
@@ -127,6 +127,29 @@ function trust(s: Card) {
   return s.isDemo ? <DemoBadge /> : s.isLead && !verified ? <LeadBadge /> : verified ? <Badge tone="green"><ShieldCheck className="size-3" />Verified</Badge> : null;
 }
 
+export function sourceHost(u?: string | null) {
+  try { return u ? new URL(u).hostname.replace(/^www\./, "") : null; } catch { return null; }
+}
+
+/** Where the record came from, on every result. A link only where the row isn't already one big link. */
+export function SourceLine({ s, link = false }: { s: Card; link?: boolean }) {
+  const host = sourceHost(s.sourceUrl);
+  const gov = !!host && /\.gov\.ph$|\.edu\.ph$/.test(host);
+  const cls = "mt-2.5 inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-[12px]";
+  const tone = gov ? "border-brand-200 bg-brand-50 text-brand-700" : "border-line bg-wash text-ink-2";
+  const body = <>
+    <Globe className="size-3.5 shrink-0" />
+    <span className="shrink-0 text-muted">Source</span>
+    <span className="truncate font-semibold">{host ?? "No link on record"}</span>
+    {gov && <span className="shrink-0 text-[11px]">· {host!.endsWith(".edu.ph") ? "school site" : "government site"}</span>}
+    {link && host && <ExternalLink className="size-3 shrink-0" />}
+  </>;
+  return link && host
+    ? <a href={s.sourceUrl!} target="_blank" rel="noopener noreferrer nofollow" aria-label={`Open the source on ${host}`}
+        className={`${cls} ${tone} relative z-10 w-fit transition-colors hover:border-brand-500 hover:text-brand-700`}>{body}</a>
+    : <span className={`${cls} ${tone} w-fit`}>{body}</span>;
+}
+
 export function moneyOf(s: Card) {
   return [
     s.monthlyAllowance ? `${peso(s.monthlyAllowance)}/mo stipend` : null,
@@ -166,6 +189,7 @@ export function ScholarshipRow({ s }: { s: Card }) {
           <span className="line-clamp-1">{where}{s.levels.length > 0 && ` · ${s.levels.map((l) => LEVEL[l] ?? l).join(", ")}`}</span>
         </p>
         {money.length > 0 && <p className="mt-2 font-mono text-[12.5px] text-ink">{money.join(" · ")}</p>}
+        <div><SourceLine s={s} link /></div>
       </div>
       <div className="col-span-2 row-start-2 flex flex-col gap-3 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:pt-0.5">
         <div className="flex flex-wrap items-center gap-2"><StatusBadge status={s.status} /><DeadlineChip s={s} /></div>
@@ -217,6 +241,7 @@ export function ScholarshipCard({ s, onSavedChange }: { s: Card; onSavedChange?:
         <DeadlineChip s={s} />
       </div>
       {money.length > 0 && <p className="mt-3 font-mono text-[12.5px] text-ink">{money.join(" · ")}</p>}
+      <SourceLine s={s} />
       <div className="min-h-4 grow" aria-hidden />
       {m && (
         <div className="mt-4 border-t border-line pt-4">

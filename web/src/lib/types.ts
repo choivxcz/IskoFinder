@@ -14,7 +14,7 @@ export interface Card {
   id: number; title: string; provider: string | null; providerType: string; description: string | null;
   status: Status; statusReason: string | null; verification: Verification; opensOn: string | null; closesOn: string | null;
   locations: string[]; levels: string[]; benefits: string[]; monthlyAllowance: number | null; slots: number | null;
-  isFullyFunded: boolean | null; completeness: number; isDemo: boolean; isLead?: boolean; discoveredAt: string; match: Match | null; saved: boolean;
+  isFullyFunded: boolean | null; completeness: number; isDemo: boolean; isLead?: boolean; sourceUrl?: string | null; discoveredAt: string; match: Match | null; saved: boolean;
 }
 
 export interface Detail extends Card {

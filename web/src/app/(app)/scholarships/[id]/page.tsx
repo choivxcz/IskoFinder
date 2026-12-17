@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowLeft, Bot, Check, ExternalLink, FlaskConical, ListChecks, Quote, Search, ShieldCheck } from "lucide-react";
-import { EligibilityChecks, MatchRuler, ProvenanceTag, SaveButton, ScholarshipRow, StatusBadge, moneyOf } from "@/components/scholarship";
+import { AlertTriangle, ArrowLeft, Bot, Check, ExternalLink, FlaskConical, Globe, ListChecks, Quote, Search, ShieldCheck } from "lucide-react";
+import { EligibilityChecks, MatchRuler, ProvenanceTag, SaveButton, ScholarshipRow, StatusBadge, moneyOf, sourceHost } from "@/components/scholarship";
 import { Badge, Button, ButtonLink, ErrorNote, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { ApiError, api, useApi } from "@/lib/api";
@@ -103,6 +103,18 @@ export default function ScholarshipPage() {
           ))}
         </dl>
 
+        {/* The source up front: students should check the provider's own post before acting on anything here. */}
+        <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3.5">
+          <Globe className="size-5 shrink-0 text-brand-700" />
+          <div className="min-w-0 flex-1">
+            <p className="eyebrow text-brand-700">Source</p>
+            <p className="truncate text-[15px] font-semibold text-ink">{sourceHost(s.announcementUrl ?? s.applicationUrl) ?? "No source link on record"}</p>
+            <p className="text-[12.5px] text-ink-2">Found through {s.source ? s.source.name : "a manual submission"}{s.announcementPublishedAt ? ` · posted ${fmtDate(s.announcementPublishedAt)}` : ""}</p>
+          </div>
+          {s.announcementUrl && <a href={s.announcementUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex h-10 items-center gap-1.5 rounded-md bg-brand-700 px-4 text-[14px] font-semibold text-white transition-colors hover:bg-brand-900">Open original post<ExternalLink className="size-3.5" /></a>}
+          {s.applicationUrl && s.applicationUrl !== s.announcementUrl && <a href={s.applicationUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex h-10 items-center gap-1.5 rounded-md border border-brand-200 bg-surface px-4 text-[14px] font-semibold text-brand-700 transition-colors hover:border-brand-500">Application page<ExternalLink className="size-3.5" /></a>}
+        </div>
+
         <div className="mt-5 space-y-2">
           {s.isDemo && <Callout tone="neutral" icon={<FlaskConical className="size-4" />} title="Demo data">This record is sample data for trying the app. It is not a real scholarship.</Callout>}
           {s.isLead && s.verification !== "VERIFIED" && <Callout tone="lead" icon={<Search className="size-4" />} title="From a web search · check the post">We found this in a search result and haven&rsquo;t confirmed it with the provider. Open the original post before you apply.</Callout>}
@@ -115,9 +127,6 @@ export default function ScholarshipPage() {
           {track}
           <SaveButton id={s.id} saved={s.saved} onChange={(v) => setData({ ...s, saved: v })} className="size-12" />
           <ButtonLink href={`/assistant?q=${encodeURIComponent(ask)}`} variant="secondary" size="lg"><Bot className="size-4" />Ask the assistant</ButtonLink>
-          <span className="flex-1" />
-          {s.announcementUrl && <a href={s.announcementUrl} target="_blank" rel="noopener noreferrer nofollow" className="link-draw inline-flex items-center gap-1 text-[14px] font-semibold text-brand-700">Original announcement<ExternalLink className="size-3.5" /></a>}
-          {s.applicationUrl && <a href={s.applicationUrl} target="_blank" rel="noopener noreferrer nofollow" className="link-draw inline-flex items-center gap-1 text-[14px] font-semibold text-brand-700">Application page<ExternalLink className="size-3.5" /></a>}
         </div>
       </header>
 
