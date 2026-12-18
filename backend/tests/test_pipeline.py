@@ -373,3 +373,23 @@ def test_place_search_also_looks_for_iskolar_ng_bayan_ng_place(db, monkeypatch):
         return [main]
     monkeypatch.setattr(connectors, "tavily_search", out_of_credits)
     assert len(connectors.web_search(src, None)) == 1
+
+
+def test_provincial_program_posts_merge_and_a_real_page_replaces_the_snippet(db):
+    """Posts spell the provincial government differently; one program results, and the official page outranks snippets."""
+    text = ("Web search summary (unverified; not the page itself):\nThe {p} runs the Iskolar ng Laguna scholarship program "
+            "for college students. The program is ongoing; apply through the requirements posted.")
+    out1, s1 = pipeline.ingest(db, FetchedItem(url="https://www.facebook.com/a/posts/1", title="Iskolar ng Laguna",
+                                               text=text.format(p="Province of Laguna"), lead=True), source(db), None)
+    out2, s2 = pipeline.ingest(db, FetchedItem(url="https://iskolar.laguna.gov.ph/", title="Iskolar ng Laguna",
+                                               text=text.format(p="Provincial Government of Laguna").split("\n", 1)[1]), source(db), None)
+    assert out1 == "CREATED" and s2.id == s1.id and out2 == "UPDATED"
+    assert not s1.is_lead and s1.announcement_url == "https://iskolar.laguna.gov.ph/" and s1.status != S.UNVERIFIED
+
+
+def test_local_government_names_are_canonical():
+    from app.ph_geo import canonical_lgu
+    assert canonical_lgu("Pamahalaang Panlalawigan ng Laguna") == canonical_lgu("Governors Office - Laguna") == "Provincial Government of Laguna"
+    assert canonical_lgu("Municipality of Santa Cruz, Laguna") == "Local Government of Santa Cruz, Laguna"
+    assert canonical_lgu("PSA Laguna Provincial Office") is None and canonical_lgu("Laguna State Polytechnic University") is None
+    assert canonical_lgu("City Government of Calamba") is None  # Calamba is in Laguna and in Misamis Occidental

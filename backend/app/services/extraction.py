@@ -68,7 +68,7 @@ class Extracted(BaseModel):
     renewal_conditions: str | None
     is_renewal_only: bool = Field(description="True when the call is only for existing scholars renewing")
     accepting_now_explicit: bool | None = Field(description="True only if the text explicitly says applications are now being accepted")
-    program_ongoing: bool
+    program_ongoing: bool = Field(description="True when the program runs every year or cycle, or the text shows it running now (payouts, exams, current scholars)")
     required_documents: list[str]
     application_method: Literal["ONLINE", "IN_PERSON", "EMAIL", "MAIL", "MIXED"] | None
     application_instructions: str | None
@@ -103,7 +103,13 @@ Rules:
 - If several different application deadlines are stated, put the main one in closes_on and the others in
   other_deadlines_mentioned. Do not pick one silently.
 - application_url must be a URL that literally appears in the text.
-- is_scholarship is false for news about scholars, awarding ceremonies, results lists, or generic ads with no program to apply to."""
+- is_scholarship is true when the text names a specific scholarship/grant program that students can apply to in
+  some cycle, even if it is not accepting applications now: news about its allowance payouts, qualifying exams,
+  results, orientation or helpdesk still shows the program exists (common for provincial and city programs such as
+  "Iskolar ng Laguna"). Then set program_ongoing true, and accepting_now_explicit true only if the text says
+  applications are open. Use the program's own name as the title, not the post's headline.
+- is_scholarship is false when no specific program is named, for winners of a one-time award or contest, and for
+  generic ads."""
 
 
 def _today() -> date:

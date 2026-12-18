@@ -18,7 +18,7 @@ from ..models import (
     StatusHistory, StudentMatch, StudentProfile, User, Verification, VerificationStatus as V, utcnow,
 )
 from ..config import get_settings
-from ..ph_geo import norm
+from ..ph_geo import canonical_lgu, norm
 from . import status as status_engine
 from .connectors import ConnectorUnavailable, FetchedItem, fetch_source
 from .dedupe import canonical_url, fingerprint, is_duplicate
@@ -134,8 +134,10 @@ def _provider(db: Session, name: str | None, ptype: str | None, source: Source |
         return source.provider
     if not name:
         return source.provider if source else None
+    name = canonical_lgu(name) or name  # one provider per local government, however a post spells it
+    key = norm(name)
     for p in db.scalars(select(Provider)):
-        if norm(p.name) == norm(name):
+        if norm(canonical_lgu(p.name) or p.name) == key:
             return p
     p = Provider(name=name[:200], type=ProviderType(ptype) if ptype else (source.category if source else ProviderType.OTHER))
     db.add(p)
@@ -361,6 +363,11 @@ def ingest(db: Session, item: FetchedItem, source: Source | None, job: Discovery
         s.is_lead = True
         if s.verification_status == V.VERIFIED:
             s.verification_status = V.PENDING
+        refresh_status(db, s)
+    elif not created and not item.lead and s.is_lead:  # a real page confirms what only search snippets showed
+        s.is_lead, s.announcement_url = False, ann.url or s.announcement_url
+        s.field_provenance = {**s.field_provenance, "_program_ongoing": bool(ex.program_ongoing or s.field_provenance.get("_program_ongoing")),
+                              "_accepting_now": ex.accepting_now_explicit or s.field_provenance.get("_accepting_now")}
         refresh_status(db, s)
     ann.state = AS.EXTRACTED if created else AS.DUPLICATE
     ann.classification_reason = ex.classification_reason

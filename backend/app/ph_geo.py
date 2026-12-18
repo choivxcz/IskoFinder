@@ -114,3 +114,29 @@ def find_regions(text: str) -> list[str]:
         if len(alias) > 4 and f" {alias} " in t and code not in found:
             found.append(code)
     return found
+
+
+_PROV_GOV = re.compile(r"\b(provincial government|province of|panlalawigan|lalawigan|governor s|governors|governor|gobernador|capitol|kapitolyo)\b")
+_TOWN_GOV = re.compile(r"\b(municipality of|municipal government|municipal mayor|city government|city mayor|city of|pamahalaang bayan|"
+                       r"pamahalaang lungsod|bayan ng|lungsod ng|mayor s|mayors|mayor|alkalde|local government)\b")
+
+
+def canonical_lgu(name: str | None) -> str | None:
+    """One name for a local government written many ways ("Province of Laguna", "Pamahalaang Panlalawigan ng Laguna",
+    "Governor's Office - Laguna"), so its posts merge into one program. None when the name isn't a local government."""
+    n = norm(name)
+    provs = list(dict.fromkeys(find_provinces(name or "")))
+    if _TOWN_GOV.search(n):
+        # longest town name first, so "San Jose del Monte" wins over "San Jose"
+        pool = [(t, p) for p in (provs or TOWNS) for t in TOWNS.get(p, [])]
+        hits = {(t, p) for t, p in sorted(pool, key=lambda x: -len(town_key(x[0])))
+                if re.search(rf"\b{re.escape(town_key(t))}\b", re.sub(r"\b(city|municipality) of\b", "", n))}
+        best = max((len(town_key(t)) for t, _ in hits), default=0)
+        hits = {h for h in hits if len(town_key(h[0])) == best}
+        if len(hits) == 1:
+            (t, p), = hits
+            return f"Local Government of {t}, {p}"
+    if _PROV_GOV.search(n) and len(provs) == 1:
+        return f"Provincial Government of {provs[0]}"
+    return None
+
