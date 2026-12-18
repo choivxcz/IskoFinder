@@ -20,8 +20,8 @@ from ..models import (
 from ..config import get_settings
 from ..ph_geo import canonical_lgu, norm
 from . import status as status_engine
-from .connectors import ConnectorUnavailable, FetchedItem, fetch_source
-from .dedupe import canonical_url, fingerprint, is_duplicate
+from .connectors import NO_FETCH, ConnectorUnavailable, FetchedItem, fetch_source
+from .dedupe import canonical_url, fingerprint, is_duplicate, tokens
 from ..ml import page_classifier
 from .extraction import Extracted, _today, extract_heuristic, extract_llm, ground, normalize_geo, parse_iso, _KEYWORDS
 from .llm import LLMError, LLMQuotaError, get_llm
@@ -221,7 +221,11 @@ def upsert_scholarship(db: Session, ex: Extracted, pm: dict, ann: DiscoveredAnno
                 s.benefits = benefits
             if reqs:
                 s.requirements = reqs
-            s.announcement_url, s.announcement_published_at = ann.url or s.announcement_url, published or s.announcement_published_at
+            if not new_cycle and source_rank(ann.url, s.is_lead) < source_rank(s.announcement_url, s.is_lead):
+                pass  # same cycle: keep the better link (an official page over a social post); ingest() upgrades it when due
+            else:
+                s.announcement_url = ann.url or s.announcement_url
+            s.announcement_published_at = published or s.announcement_published_at
             s.conflicts = conflicts
             s.field_provenance = {**s.field_provenance, **pm, **extra_prov}
             if reqs and old_reqs and old_reqs != {norm(r.name) for r in reqs}:
@@ -364,8 +368,9 @@ def ingest(db: Session, item: FetchedItem, source: Source | None, job: Discovery
         if s.verification_status == V.VERIFIED:
             s.verification_status = V.PENDING
         refresh_status(db, s)
-    elif not created and not item.lead and s.is_lead:  # a real page confirms what only search snippets showed
-        s.is_lead, s.announcement_url = False, ann.url or s.announcement_url
+    elif not created and ann.url and source_rank(ann.url, item.lead) > source_rank(s.announcement_url, s.is_lead) \
+            and (s.is_lead or not item.lead):  # a better source (official site, a real page) becomes the record's link
+        s.is_lead, s.announcement_url = s.is_lead and item.lead, ann.url
         s.field_provenance = {**s.field_provenance, "_program_ongoing": bool(ex.program_ongoing or s.field_provenance.get("_program_ongoing")),
                               "_accepting_now": ex.accepting_now_explicit or s.field_provenance.get("_accepting_now")}
         refresh_status(db, s)
@@ -390,6 +395,41 @@ def reprocess_closed_skips(db: Session, limit: int = 10) -> int:
         ingest(db, item, src, None)
         db.commit()
     return len(old)
+
+
+_OFFICIAL_HOST = re.compile(r"(^|\.)(gov|edu)\.ph$", re.I)
+
+
+def source_rank(url: str | None, lead: bool) -> int:
+    """Which link best backs a record: an official .gov.ph/.edu.ph page, then any page we read, then a search preview."""
+    host = urlsplit(url or "").hostname or ""
+    return (2 if _OFFICIAL_HOST.search(host) else 0) + (0 if lead or NO_FETCH.search(host) else 1)
+
+
+MAX_CHECKS_PER_SCAN = 3  # each check spends one web search
+
+
+def corroborate(db: Session, s: Scholarship, source: Source | None, job: DiscoveryJob | None) -> None:
+    """A record known only from one search preview is checked before students see it: search its name, take any page
+    that names the same program (the best one becomes its link), and hide it for staff review if nothing backs it."""
+    want = tokens(s.title)
+    q = f'"{s.title}" {s.provider.name if s.provider else ""} scholarship Philippines'
+    try:
+        found = fetch_source(Source(name="check", kind=SourceKind.WEB_SEARCH, url=q, config={"max_results": 3}))  # 3: keeps a scan inside the 300 s serverless limit
+    except ConnectorUnavailable as e:
+        log.warning("could not check #%s: %s", s.id, e)
+        return
+    for it in found:
+        have = tokens(it.title, it.text)
+        if want and len(want & have) / len(want) >= 0.75:  # only pages about this program, not whatever else the search turns up
+            ingest(db, it, source, job)
+            db.commit()
+    db.refresh(s)
+    if s.is_lead and s.verification_status == V.PENDING:  # still only previews: another post repeating a preview confirms nothing
+        s.verification_status = V.FLAGGED
+        db.add(Verification(scholarship_id=s.id, action="AUTO_FLAG",
+                            notes="Known only from search previews that no real page confirms; a staff member must check it"))
+        db.commit()
 
 
 def run_source(db: Session, source_id: int, trigger: str = "SCHEDULED") -> DiscoveryJob:
@@ -429,6 +469,20 @@ def run_source(db: Session, source_id: int, trigger: str = "SCHEDULED") -> Disco
                 job.extraction_failures += 1
                 logs.append(f"FAILED {it.url}: {e}")
                 log.exception("item failed")
+        if not quota_hit and source.kind == SourceKind.WEB_SEARCH:
+            def job_leads():
+                return db.scalars(select(Scholarship).join(DiscoveredAnnouncement, DiscoveredAnnouncement.scholarship_id == Scholarship.id)
+                                  .where(DiscoveredAnnouncement.job_id == job.id, Scholarship.is_lead,
+                                         DiscoveredAnnouncement.state == AS.EXTRACTED).distinct()).all()
+            checked = job_leads()[:MAX_CHECKS_PER_SCAN]
+            for s in checked:
+                corroborate(db, s, source, job)
+            for s in job_leads():  # over the cap, or new from a check's own results: still not shown unchecked
+                if s in checked:
+                    continue
+                if s.verification_status == V.PENDING:
+                    s.verification_status = V.FLAGGED
+            db.commit()
         job.status = JobStatus.PARTIAL if job.extraction_failures else JobStatus.SUCCEEDED
         source.last_success_at, source.consecutive_failures, source.last_error = utcnow(), 0, None
         source.next_scan_at = utcnow() + timedelta(minutes=source.interval_minutes)

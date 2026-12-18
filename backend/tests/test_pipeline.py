@@ -393,3 +393,50 @@ def test_local_government_names_are_canonical():
     assert canonical_lgu("Municipality of Santa Cruz, Laguna") == "Local Government of Santa Cruz, Laguna"
     assert canonical_lgu("PSA Laguna Provincial Office") is None and canonical_lgu("Laguna State Polytechnic University") is None
     assert canonical_lgu("City Government of Calamba") is None  # Calamba is in Laguna and in Misamis Occidental
+
+
+def test_official_page_outranks_social_posts_as_the_records_link():
+    assert pipeline.source_rank("https://iskolar.laguna.gov.ph/", False) > pipeline.source_rank("https://news.example.com/a", False) \
+        > pipeline.source_rank("https://www.facebook.com/x/posts/1", True)
+
+
+def _lead(text, url, title):
+    return FetchedItem(url=url, title=title, lead=True, text="Web search summary (unverified; not the page itself):\n" + text)
+
+
+def test_a_preview_no_other_page_confirms_is_hidden_for_review(db, monkeypatch):
+    src = source(db)
+    src.kind = SourceKind.WEB_SEARCH
+    post = "The Iskolar ni Sol grant is now accepting applications from college students in Laguna until December 30, 2099."
+    calls = []
+    def fake_fetch(s):
+        calls.append(s.url)
+        return [_lead(post, "https://www.instagram.com/p/1", "Iskolar ni Sol")] if s.name != "check" else [
+            FetchedItem(url="https://news.example.com/other", title="Unrelated", text="DOST scholarship results " * 30)]
+    monkeypatch.setattr(pipeline, "fetch_source", fake_fetch)
+    db.commit()
+    pipeline.run_source(db, src.id)
+    s = db.scalar(select(Scholarship))
+    assert len(calls) == 2 and s.verification_status == V.FLAGGED
+    assert db.scalar(select(func.count()).select_from(Scholarship).where(*pipeline.visible_filter())) == 0
+
+
+def test_a_preview_confirmed_by_an_official_page_takes_that_page_as_its_link(db, monkeypatch):
+    src = source(db)
+    src.kind = SourceKind.WEB_SEARCH
+    post = "The Iskolar ng Laguna scholarship program is now accepting applications for college students until December 30, 2099."
+    def fake_fetch(s):
+        return [_lead(post, "https://www.facebook.com/x/posts/1", "Iskolar ng Laguna")] if s.name != "check" else [
+            FetchedItem(url="https://iskolar.laguna.gov.ph/", title="Iskolar ng Laguna", text=post + " Requirements: grades.")]
+    monkeypatch.setattr(pipeline, "fetch_source", fake_fetch)
+    db.commit()
+    pipeline.run_source(db, src.id)
+    s = db.scalar(select(Scholarship))
+    assert s.verification_status != V.FLAGGED and not s.is_lead and s.announcement_url == "https://iskolar.laguna.gov.ph/"
+
+
+def test_a_later_social_post_does_not_replace_an_official_link(db):
+    text = "The Iskolar ng Laguna scholarship program is ongoing for college students of Laguna. Requirements: grades."
+    _, s = pipeline.ingest(db, FetchedItem(url="https://iskolar.laguna.gov.ph/", title="Iskolar ng Laguna", text=text), source(db), None)
+    pipeline.ingest(db, _lead(text + " Update for existing scholars.", "https://www.facebook.com/x/posts/9", "Iskolar ng Laguna"), source(db), None)
+    assert s.announcement_url == "https://iskolar.laguna.gov.ph/" and not s.is_lead
