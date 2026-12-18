@@ -8,7 +8,7 @@ from app.models import (
     ProviderType, Role, Scholarship, ScholarshipStatus as S, Source, SourceKind, StudentMatch, StudentProfile, User,
     VerificationStatus as V, utcnow,
 )
-from app.services import pipeline
+from app.services import connectors, pipeline
 from app.services.connectors import ConnectorUnavailable, FetchedItem
 from app.synthetic import announcements
 
@@ -356,3 +356,20 @@ def test_old_deadline_skips_are_read_again_as_closed(db):
     s = db.scalar(select(Scholarship))
     assert s.status == S.CLOSED and s.current_period.closes_on == date(2020, 2, 10)
     assert pipeline.reprocess_closed_skips(db) == 0
+
+
+def test_place_search_also_looks_for_iskolar_ng_bayan_ng_place(db, monkeypatch):
+    src = pipeline.town_source(db, "santa cruz", "Laguna")
+    assert src.config["extra_query"] == '"Iskolar ng Bayan ng Santa Cruz" Laguna'
+    assert pipeline.town_source(db, None, "Laguna").config["extra_query"] == '"Iskolar ng Bayan ng Laguna"'
+    monkeypatch.setattr(connectors, "get_settings", lambda: type("S", (), {"tavily_api_key": "k"})())
+    main, extra = ("https://facebook.com/a", "A", "scholar"), ("https://facebook.com/b", "𝐈𝐒𝐊𝐎𝐋𝐀𝐑 𝐍𝐆 𝐁𝐀𝐘𝐀𝐍 𝐍𝐆 𝐒𝐀𝐍𝐓𝐀 𝐂𝐑𝐔𝐙", "open")
+    monkeypatch.setattr(connectors, "tavily_search", lambda q, *a, **k: [main, extra] if q.startswith('"') else [main])
+    assert [i.title for i in connectors.web_search(src, None)] == ["A", "ISKOLAR NG BAYAN NG SANTA CRUZ"]
+
+    def out_of_credits(q, *a, **k):
+        if q.startswith('"'):
+            raise connectors.ConnectorUnavailable("credits")
+        return [main]
+    monkeypatch.setattr(connectors, "tavily_search", out_of_credits)
+    assert len(connectors.web_search(src, None)) == 1

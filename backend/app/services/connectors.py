@@ -7,6 +7,7 @@ import ipaddress
 import logging
 import re
 import socket
+import unicodedata
 from dataclasses import dataclass
 from datetime import date, datetime
 from functools import lru_cache
@@ -30,6 +31,10 @@ class ConnectorUnavailable(RuntimeError):
     """Source type needs credentials / approval that are not configured."""
 
 
+def _plain_letters(s: str | None) -> str | None:
+    return s and re.sub("[\U0001D400-\U0001D7FF]+", lambda m: unicodedata.normalize("NFKC", m[0]), s)
+
+
 @dataclass
 class FetchedItem:
     url: str | None
@@ -37,6 +42,10 @@ class FetchedItem:
     text: str
     published_at: date | None = None
     lead: bool = False  # text is a search-engine summary, not the page itself
+
+    def __post_init__(self):
+        # Facebook posts fake bold with math letters (𝐈𝐒𝐊𝐎𝐋𝐀𝐑 𝐍𝐆 𝐁𝐀𝐘𝐀𝐍); keyword checks and the AI need plain ones
+        self.title, self.text = _plain_letters(self.title), _plain_letters(self.text)
 
 
 def _assert_public(url: str) -> None:
@@ -213,6 +222,12 @@ def web_search(source: Source, client: httpx.Client) -> list[FetchedItem]:
     try:
         if get_settings().tavily_api_key:
             results = tavily_search(query, n, client, source.config.get("include_domains"))
+            if extra := source.config.get("extra_query"):
+                try:
+                    seen = {r[0] for r in results}
+                    results += [r for r in tavily_search(extra, 3, client) if r[0] not in seen]
+                except (ConnectorUnavailable, httpx.HTTPError) as e:  # keep what the main search already found
+                    log.warning("extra search failed: %s", e)
         elif llm:
             results = llm.web_search(query, max_results=n)
         else:

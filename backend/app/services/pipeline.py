@@ -471,13 +471,15 @@ def town_source(db: Session, municipality: str | None, province: str, *, create:
     # "iskolar": local programs are often named in Filipino (Iskolar ng Bayan, Iskolar sang Iloilo)
     name, query = ((f"Town search: {town_name(municipality)}, {province}", f"Iskolar ng {town_name(municipality)} scholarship {town_name(municipality)} {province} Philippines program application {y}")
                    if municipality else (f"Province search: {province}", f"Iskolar ng {province} scholarship Provincial Government of {province} governor program application {y}"))
+    # searched on its own: mixed into the query above, the national "Iskolar ng Bayan" program crowds out the place
+    extra = f'"Iskolar ng Bayan ng {town_name(municipality)}" {province}' if municipality else f'"Iskolar ng Bayan ng {province}"'
     if src and create:
-        src.url = query  # keeps saved searches on the current wording
+        src.url, src.config = query, {**src.config, "extra_query": extra}  # keeps saved searches on the current wording
     capped = municipality and sum(not s.config[TOWN_SEARCH].startswith(PROVINCE_WIDE + "|") for s in towns) >= get_settings().town_search_limit
     if src or not create or capped:
         return src
     src = Source(name=name, kind=SourceKind.WEB_SEARCH, category=ProviderType.LGU, url=query,
-                 config={TOWN_SEARCH: key, "max_results": 6}, interval_minutes=TOWN_INTERVAL)
+                 config={TOWN_SEARCH: key, "max_results": 6, "extra_query": extra}, interval_minutes=TOWN_INTERVAL)
     db.add(src)
     db.flush()
     return src
