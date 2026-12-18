@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from app.models import (
     AnnouncementState, DiscoveredAnnouncement, EduLevel, FinancialProfile, JobStatus, Notification, Provider,
     ProviderType, Role, Scholarship, ScholarshipStatus as S, Source, SourceKind, StudentMatch, StudentProfile, User,
-    VerificationStatus as V, utcnow,
+    Verification, VerificationStatus as V, utcnow,
 )
 from app.services import connectors, pipeline
 from app.services.connectors import ConnectorUnavailable, FetchedItem
@@ -440,3 +440,44 @@ def test_a_later_social_post_does_not_replace_an_official_link(db):
     _, s = pipeline.ingest(db, FetchedItem(url="https://iskolar.laguna.gov.ph/", title="Iskolar ng Laguna", text=text), source(db), None)
     pipeline.ingest(db, _lead(text + " Update for existing scholars.", "https://www.facebook.com/x/posts/9", "Iskolar ng Laguna"), source(db), None)
     assert s.announcement_url == "https://iskolar.laguna.gov.ph/" and not s.is_lead
+
+
+def test_a_program_named_in_several_posts_stays_shown_and_counts_match_what_shows(db, monkeypatch):
+    src = source(db)
+    src.kind = SourceKind.WEB_SEARCH
+    src.config = {pipeline.TOWN_SEARCH: "*|Laguna"}
+    post = "The Iskolar ng Laguna scholarship program is now accepting applications for college students until December 30, 2099."
+    lone = "The Iskolar ni Sol grant is now accepting applications from senior high students in Laguna until December 30, 2099."
+    def fake_fetch(s):
+        return [_lead(post, "https://www.facebook.com/a/posts/1", "Iskolar ng Laguna"),
+                _lead(post + " Payout schedule.", "https://www.facebook.com/b/posts/2", "Iskolar ng Laguna"),
+                _lead(lone, "https://www.instagram.com/p/9", "Iskolar ni Sol")] if s.name != "check" else []
+    monkeypatch.setattr(pipeline, "fetch_source", fake_fetch)
+    db.commit()
+    pipeline.run_source(db, src.id)
+    shown = db.scalars(select(Scholarship).where(*pipeline.visible_filter())).all()
+    assert [s.title for s in shown] == ["Iskolar ng Laguna"]
+    assert pipeline.town_found(db, db.get(Source, src.id)) == 1  # hidden ones are not counted as found
+
+
+def test_deploy_shows_again_what_the_strict_rule_hid_but_keeps_staff_decisions(db):
+    text = "The Iskolar ng Laguna scholarship program is ongoing for college students of Laguna. Requirements: grades."
+    _, s = pipeline.ingest(db, _lead(text, "https://www.facebook.com/a/posts/1", "Iskolar ng Laguna"), source(db), None)
+    pipeline.ingest(db, _lead(text + " Payouts.", "https://www.facebook.com/b/posts/2", "Iskolar ng Laguna"), source(db), None)
+    s.verification_status = V.FLAGGED
+    db.add(Verification(scholarship_id=s.id, action="AUTO_FLAG", notes="Known only from search previews that no real page confirms"))
+    db.commit()
+    assert pipeline.unhide_backed_previews(db) == 1 and s.verification_status == V.PENDING
+    s.verification_status = V.FLAGGED
+    db.add(Verification(scholarship_id=s.id, action="FLAG", notes="staff checked it"))
+    db.commit()
+    assert pipeline.unhide_backed_previews(db) == 0 and s.verification_status == V.FLAGGED
+
+
+def test_a_programs_own_site_merges_with_its_local_governments_posts(db):
+    src = source(db)
+    src.config = {pipeline.TOWN_SEARCH: "*|Laguna"}
+    db.commit()
+    s1 = pipeline._provider(db, "Provincial Government of Laguna", None, src, "Iskolar ng Laguna")
+    assert pipeline._provider(db, "Iskolar ng Laguna", None, src, "Iskolar ng Laguna") is s1
+    assert pipeline._provider(db, None, None, src, "DOST Scholarship") is None  # an unnamed maker is not guessed

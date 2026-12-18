@@ -129,7 +129,11 @@ def build_children(ex: Extracted, pm: dict) -> tuple[list[EligibilityCriterion],
     return crit, benefits, reqs
 
 
-def _provider(db: Session, name: str | None, ptype: str | None, source: Source | None) -> Provider | None:
+def _provider(db: Session, name: str | None, ptype: str | None, source: Source | None, title: str | None = None) -> Provider | None:
+    town, _, prov = ((source.config or {}).get(TOWN_SEARCH) or "").partition("|") if source else ("", "", "")
+    if name and title and norm(name) == norm(title):  # a program's own site names the program as its maker:
+        name = (f"Provincial Government of {prov}" if town == PROVINCE_WIDE else f"Local Government of {town}, {prov}") \
+            if prov else None  # in a place search, it is that local government's
     if source and source.provider and (not name or norm(name) == norm(source.provider.name)):
         return source.provider
     if not name:
@@ -162,8 +166,8 @@ def _auto_verify(s: Scholarship) -> str | None:
 
 def upsert_scholarship(db: Session, ex: Extracted, pm: dict, ann: DiscoveredAnnouncement, source: Source | None,
                        *, is_demo: bool = False) -> tuple[Scholarship, bool]:
-    provider = _provider(db, ex.provider_name, ex.provider_type, source)
     title = ex.title or (ann.title or "Untitled scholarship")
+    provider = _provider(db, ex.provider_name, ex.provider_type, source, title)
     fp = fingerprint(title, provider.name if provider else None)
     opens, closes = parse_iso(ex.opens_on), parse_iso(ex.closes_on)
     published = parse_iso(ex.published_on) or ann.published_at
@@ -425,11 +429,37 @@ def corroborate(db: Session, s: Scholarship, source: Source | None, job: Discove
             ingest(db, it, source, job)
             db.commit()
     db.refresh(s)
-    if s.is_lead and s.verification_status == V.PENDING:  # still only previews: another post repeating a preview confirms nothing
+    hide_if_unbacked(db, s)
+    db.commit()
+
+
+def backers(db: Session, s: Scholarship) -> int:
+    """How many different posts or pages name this program."""
+    return len({canonical_url(u) for u in db.scalars(select(DiscoveredAnnouncement.url).where(
+        DiscoveredAnnouncement.scholarship_id == s.id)) if u})
+
+
+def hide_if_unbacked(db: Session, s: Scholarship) -> None:
+    """One search preview that no other post or page repeats is held for staff; several posts naming it stay shown."""
+    if s.is_lead and s.verification_status == V.PENDING and backers(db, s) < 2:
         s.verification_status = V.FLAGGED
         db.add(Verification(scholarship_id=s.id, action="AUTO_FLAG",
-                            notes="Known only from search previews that no real page confirms; a staff member must check it"))
-        db.commit()
+                            notes="Known only from one search preview that no other page confirms; a staff member must check it"))
+
+
+def unhide_backed_previews(db: Session) -> int:
+    """Undo the stricter rule of Dec 2026 that also hid programs named in several posts (e.g. Iskolar ng Laguna)."""
+    n = 0
+    for s in db.scalars(select(Scholarship).join(Verification, Verification.scholarship_id == Scholarship.id).where(
+            Scholarship.verification_status == V.FLAGGED, Verification.action == "AUTO_FLAG",
+            Verification.notes.like("Known only from%search preview%")).distinct()).all():
+        last = db.scalars(select(Verification).where(Verification.scholarship_id == s.id)
+                          .order_by(Verification.id.desc())).first()
+        if last.action == "AUTO_FLAG" and (not s.is_lead or backers(db, s) >= 2):  # never undo a staff decision
+            s.verification_status = V.PENDING
+            n += 1
+    db.commit()
+    return n
 
 
 def run_source(db: Session, source_id: int, trigger: str = "SCHEDULED") -> DiscoveryJob:
@@ -477,11 +507,9 @@ def run_source(db: Session, source_id: int, trigger: str = "SCHEDULED") -> Disco
             checked = job_leads()[:MAX_CHECKS_PER_SCAN]
             for s in checked:
                 corroborate(db, s, source, job)
-            for s in job_leads():  # over the cap, or new from a check's own results: still not shown unchecked
-                if s in checked:
-                    continue
-                if s.verification_status == V.PENDING:
-                    s.verification_status = V.FLAGGED
+            for s in job_leads():  # over the cap, or new from a check's own results
+                if s not in checked:
+                    hide_if_unbacked(db, s)
             db.commit()
         job.status = JobStatus.PARTIAL if job.extraction_failures else JobStatus.SUCCEEDED
         source.last_success_at, source.consecutive_failures, source.last_error = utcnow(), 0, None
@@ -548,8 +576,8 @@ def town_source(db: Session, municipality: str | None, province: str, *, create:
 
 def town_found(db: Session, src: Source) -> int:
     """Scholarships this town search found that are still worth showing (deadline not passed)."""
-    return db.scalar(select(func.count()).select_from(Scholarship).where(
-        Scholarship.source_id == src.id, Scholarship.archived_at.is_(None), Scholarship.duplicate_of_id.is_(None),
+    return db.scalar(select(func.count()).select_from(Scholarship).where(  # only ones students can see, so "found 3" means 3 shown
+        Scholarship.source_id == src.id, *visible_filter(),
         Scholarship.status.not_in([S.CLOSED, S.SUSPENDED]))) or 0
 
 
