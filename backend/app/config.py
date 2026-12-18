@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-lite"  # lite: ~8 s per post and a larger free quota than flash
     gemini_for_assistant: bool = False
+    assistant_llm_daily_limit: int = 2000  # global cap on PAID assistant answers/day; a public endpoint must not run up an unbounded AI bill
     gemini_thinking: str = "low"  # Gemini 3 defaults to "high", which made each extraction take minutes
     # Web search for WEB_SEARCH/town sources. Free plan: 1,000 credits a month, no card (app.tavily.com). When set it is
     # used instead of the AI provider's own search; the AI provider still reads the results.

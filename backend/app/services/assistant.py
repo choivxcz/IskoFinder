@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from ..models import MatchResult, Scholarship, ScholarshipStatus as S, StudentMatch, User
 from ..config import get_settings
+from ..security import hit
 from .composer import compose
 from .llm import LLMError, get_llm
 from .matching import EDU_LABEL
@@ -133,6 +134,8 @@ def answer(db: Session, user: User | None, question: str, history: list[dict]) -
     if llm and llm.name == "gemini" and not get_settings().gemini_for_assistant:
         llm = None  # keep student questions and profile off a free tier that may train on inputs
     if llm:
+        # the paid branch only: one shared daily ceiling so no visitor (or flood of them) can run up the AI bill
+        hit(db, "assistant-llm-day", "all", get_settings().assistant_llm_daily_limit, 86400)
         records = [_record(s, matches.get(s.id)) for s in hits]
         convo = "\n".join(f"{h['role']}: {h['content'][:1500]}" for h in history[-6:])
         prompt = (f"Today: {date.today()}\nStudent profile (minimized): {_profile_summary(user)}\n\n"

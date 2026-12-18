@@ -53,7 +53,8 @@ export default function Privacy() {
           <p>If you are under 18, please read this notice with a parent or guardian before you add sensitive information.</p>
         </S>
         <S h="Where scholarship data comes from">
-          <p>Scholarship records are extracted from publicly accessible announcements, and each record links to its source. {DISCLAIMER}</p>
+          <p>Scholarship records are extracted from publicly accessible announcements, and each record links to its source. The programs, names and announcements belong to their providers. {DISCLAIMER}</p>
+          {CONTACT && <p>If you are a provider and want a record corrected or removed, write to <a href={`mailto:${CONTACT}`} className="font-semibold text-brand-700 hover:underline">{CONTACT}</a>.</p>}
         </S>
         <p className="mt-12"><Link href="/" className="font-semibold text-brand-700 hover:underline">Back to IskolarFinder</Link></p>
       </main>

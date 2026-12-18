@@ -4,7 +4,7 @@ Findings refer to [SECURITY_AUDIT_REPORT.md](SECURITY_AUDIT_REPORT.md). Ordered 
 
 ## Do now (owner actions, no code)
 
-1. **Rotate the admin password (F1).** Sign in to the live site as admin and change the password, or set a new `ADMIN_PASSWORD` GitHub secret and rerun the migrate workflow. Do the same for any account that used `[old password removed]`. Change the local one too.
+1. **Rotate the admin password (F1).** Set a new `ADMIN_PASSWORD` GitHub secret and rerun the migrate workflow (needs the `sync_admin_password` change in `app/seed.py`; before it, rerunning did not change an existing password). This signs the admin out everywhere and clears two-step sign-in, so set that up again right after. Do the same for any account that used `[old password removed]`. Change the local one too.
 2. **Check `SECRET_KEY` on the API's Vercel project (F9).** It should be a random value of 32+ characters, e.g. from `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Changing it signs everyone out once.
 3. **Check `CORS_ORIGINS` (F7).** It should list only the website's own address (and nothing, or the Expo dev address, for mobile). Never `*`.
 4. **Set `PROXY_SECRET` on both Vercel projects (F15)** to the same random value, so rate limits see each visitor's own address.

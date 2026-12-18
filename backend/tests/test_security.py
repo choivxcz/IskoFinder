@@ -198,3 +198,43 @@ def test_wildcard_cors_never_allows_credentials(monkeypatch):
     mw = next(m for m in app.user_middleware if m.cls is CORSMiddleware)
     origins = mw.kwargs["allow_origins"]
     assert mw.kwargs["allow_credentials"] == ("*" not in origins)
+
+
+def test_new_admin_password_secret_replaces_the_old_one_and_ends_sessions(db):
+    from app.models import Role
+    from app.seed import sync_admin_password, upsert_user
+    from app.security import verify_password
+    u = upsert_user(db, "rotate@example.com", "old-password-123", "Admin", Role.ADMIN)
+    u.totp_enabled, u.totp_secret = True, "JBSWY3DPEHPK3PXP"
+    before = u.token_version or 0
+    sync_admin_password(u, "old-password-123")
+    assert (u.token_version or 0) == before and u.totp_enabled  # same password: nothing changes on a normal deploy
+    sync_admin_password(u, "new-password-456")
+    assert verify_password("new-password-456", u.password_hash) and not verify_password("old-password-123", u.password_hash)
+    assert u.token_version == before + 1 and not u.totp_enabled and not u.totp_secret
+
+
+def test_paid_assistant_answers_have_a_global_daily_ceiling(db, monkeypatch):
+    from app.models import Role, User
+    from app.security import hash_password
+    from app.services import assistant
+    from app.config import get_settings
+    user = User(email="ask@example.com", password_hash=hash_password("x"*8), full_name="A", role=Role.STUDENT)
+    db.add(user); db.flush()
+    monkeypatch.setattr(get_settings(), "assistant_llm_daily_limit", 3, raising=False)
+
+    class FakeLLM:
+        name = "claude"
+        def parse(self, **k):
+            from app.services.assistant import Reply
+            return Reply(answer="ok", cited_ids=[], follow_ups=[])
+    monkeypatch.setattr(assistant, "get_llm", lambda: FakeLLM())
+    monkeypatch.setattr(assistant, "retrieve", lambda *a, **k: ([], {}))
+    import fastapi
+    ok = 0
+    for _ in range(6):
+        try:
+            assistant.answer(db, user, "hi", []); ok += 1
+        except fastapi.HTTPException as e:
+            assert e.status_code == 429; break
+    assert ok == 3  # 3 paid answers, then the ceiling blocks

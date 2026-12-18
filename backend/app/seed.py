@@ -15,7 +15,7 @@ from .models import (
     EduLevel, FinancialProfile, Provider, ProviderType as PT, Role, Source, SourceKind as SK, StudentProfile, User,
     UserPreference, utcnow,
 )
-from .security import hash_password
+from .security import hash_password, verify_password
 from .services.connectors import FetchedItem
 from .services.pipeline import ingest, rematch_user, sync_common_searches, sync_official_searches
 from .synthetic import announcements
@@ -44,6 +44,15 @@ def upsert_user(db, email, password, name, role) -> User:
     return u
 
 
+def sync_admin_password(u: User, password: str) -> None:
+    """ADMIN_PASSWORD is the only way to change the admin's password. A new one also ends every session and clears
+    two-step sign-in, so whoever knew the old password keeps nothing."""
+    if verify_password(password, u.password_hash):
+        return
+    u.password_hash, u.token_version = hash_password(password), (u.token_version or 0) + 1
+    u.totp_enabled, u.totp_secret, u.totp_last_step, u.backup_codes = False, None, None, []
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--demo", action="store_true", help="load synthetic demo data (development only)")
@@ -53,7 +62,7 @@ def main() -> None:
     email, pw = os.environ.get("ADMIN_EMAIL"), os.environ.get("ADMIN_PASSWORD")
     with SessionLocal() as db:
         if email and pw:
-            upsert_user(db, email.lower(), pw, "Administrator", Role.ADMIN)
+            sync_admin_password(upsert_user(db, email.lower(), pw, "Administrator", Role.ADMIN), pw)
             print(f"admin: {email}")
         elif not args.demo:
             sys.exit("Set ADMIN_EMAIL and ADMIN_PASSWORD to create the administrator account")
