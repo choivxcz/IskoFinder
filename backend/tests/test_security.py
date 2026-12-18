@@ -238,3 +238,30 @@ def test_paid_assistant_answers_have_a_global_daily_ceiling(db, monkeypatch):
         except fastapi.HTTPException as e:
             assert e.status_code == 429; break
     assert ok == 3  # 3 paid answers, then the ceiling blocks
+
+
+def test_live_search_limit_counts_per_account_not_per_shared_address(client, monkeypatch):
+    """Everyone behind one address (a shared proxy) must not use up each other's searches."""
+    from app.services import pipeline
+    monkeypatch.setattr(pipeline, "run_now_if_serverless", lambda *a, **k: None)
+    a = register(client, "first@example.org")
+    provs = ["Laguna", "Cavite", "Batangas", "Rizal", "Quezon", "Bulacan", "Pampanga", "Tarlac", "Bataan", "Zambales", "Aurora"]
+    for _ in range(5):  # re-opening a province already being searched spends nothing, so it doesn't count
+        assert client.post("/api/town-search", json={"province": "Laguna"}, headers=a).status_code == 200
+    for p in provs[1:10]:
+        assert client.post("/api/town-search", json={"province": p}, headers=a).status_code == 200
+    r = client.post("/api/town-search", json={"province": provs[10]}, headers=a)
+    assert r.status_code == 429 and "10 live searches" in r.json()["detail"]
+    b = register(client, "second@example.org")
+    assert client.post("/api/town-search", json={"province": provs[10]}, headers=b).status_code == 200
+
+
+def test_on_vercel_the_platform_header_names_the_visitor(monkeypatch):
+    from starlette.requests import Request
+    from app.security import client_ip
+    req = lambda h: Request({"type": "http", "headers": [(k.encode(), v.encode()) for k, v in h.items()], "client": ("10.0.0.1", 1)})
+    monkeypatch.setenv("VERCEL", "1")
+    assert client_ip(req({"x-vercel-forwarded-for": "203.0.113.7"})) == "203.0.113.7"
+    assert client_ip(req({"x-client-ip": "6.6.6.6"})) == "10.0.0.1"  # no proxy secret: a sent header is ignored
+    monkeypatch.delenv("VERCEL")
+    assert client_ip(req({"x-vercel-forwarded-for": "203.0.113.7"})) == "10.0.0.1"

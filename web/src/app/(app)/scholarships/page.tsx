@@ -239,6 +239,7 @@ function GeoBanner({ onDone, signedIn }: { onDone: () => void; signedIn: boolean
   const prov = sp.get("province") ?? "";
   const { data: st, reload: poll } = useApi<TownStatus>(prov && !sp.get("q") ? `/town-search?province=${encodeURIComponent(prov)}${mun ? `&municipality=${encodeURIComponent(mun)}` : ""}` : null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const searching = busy || st?.state === "searching";
   const waiting = searching || st?.state === "queued";
   const was = useRef(false);
@@ -252,14 +253,18 @@ function GeoBanner({ onDone, signedIn }: { onDone: () => void; signedIn: boolean
   if (!prov || !st) return null;
   async function run() {
     setBusy(true);
-    try { await api("/town-search", { method: "POST", body: mun ? { municipality: mun, province: prov } : { province: prov } }); poll(); } finally { setBusy(false); }
+    setFailed(null);
+    try { await api("/town-search", { method: "POST", body: mun ? { municipality: mun, province: prov } : { province: prov } }); poll(); }
+    catch (x) { setFailed(x instanceof Error ? x.message : "The search couldn't start. Try again in a minute."); }
+    finally { setBusy(false); }
   }
   const when = st.lastSearchedAt ? new Date(st.lastSearchedAt).toLocaleDateString("en-PH", { month: "short", day: "numeric" }) : null;
   return (
     <div aria-live="polite" className="mt-3 flex flex-col gap-2 rounded-xl border border-info-line bg-info-bg px-4 py-3 text-[13.5px] text-info sm:flex-row sm:items-center sm:justify-between">
       <p className="flex items-center gap-2.5">
         <span className={`size-2 shrink-0 rounded-full bg-brand-700 ${searching ? "live-dot" : ""}`} aria-hidden />
-        {searching ? <>Searching the web for scholarships in {st.town}… results appear here automatically.</>
+        {failed && !searching ? <span role="alert">{failed}</span>
+          : searching ? <>Searching the web for scholarships in {st.town}… results appear here automatically.</>
           : st.state === "queued" ? <>A web search for {st.town} is waiting for our next scheduled scan.</>
           : st.state === "cached" ? <><strong className="font-semibold">{st.town}</strong>&nbsp;scanned {when ?? "recently"} · {st.found} {mun ? "local" : "provincial"} {st.found === 1 ? "program" : "programs"} saved</>
           : st.state === "failed" ? <>The web search for {st.town} didn&rsquo;t finish. It retries within a day.</>

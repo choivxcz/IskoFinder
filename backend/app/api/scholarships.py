@@ -13,13 +13,13 @@ from ..models import (
 )
 from ..ph_geo import REGIONS, TOWNS, canonical_province, region_of, town_key
 from ..schemas import ChatIn
-from ..security import current_user, optional_user, rate_limit
+from ..security import current_user, hit, optional_user, rate_limit
 from ..serializers import card, detail
 from ..services import assistant, graph
 from ..services.assistant import STATUS_RANK, TIER
 from ..services.matching import course_matches, facts_from_user, outside_area
 from ..services.pipeline import (
-    COMMON_SEARCHES, PROVINCE_WIDE, TOWN_SEARCH, match_one, name_source, name_status, request_name_search, request_town_search, town_name, town_source, town_status, visible_filter,
+    COMMON_SEARCHES, PROVINCE_WIDE, TOWN_SEARCH, match_one, name_source, name_status, request_name_search, request_town_search, town_due, town_name, town_source, town_state, town_status, visible_filter,
 )
 from ..services.retrieval import bm25, doc_text, toks
 
@@ -213,10 +213,21 @@ def town_search_status(municipality: str | None = Query(None, max_length=60), pr
     return town_status(db, src) if src else {"state": "new", "town": town_name(municipality) if municipality else province, "province": province, "found": 0}
 
 
-@router.post("/town-search", dependencies=[rate_limit("town-search", 10, 3600)])
-def start_town_search(body: TownIn, _: User = Depends(current_user), db: Session = Depends(get_db)):
+_SEARCH_LIMIT = "You've started 10 live searches this hour. Saved results still show; try again later."
+
+
+def _starts_search(db: Session, src) -> bool:
+    """Only a request that will really spend a web search counts toward the limit, not re-opening saved results."""
+    return src is None or (town_state(db, src) not in ("searching", "queued") and town_due(db, src))
+
+
+@router.post("/town-search")
+def start_town_search(body: TownIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Signed-in users only: the first request for a town spends one AI web search; everyone after reuses its results."""
-    return request_town_search(db, body.municipality, _province(body.province))
+    prov = _province(body.province)
+    if _starts_search(db, town_source(db, body.municipality, prov, create=False)):
+        hit(db, "town-search", f"user:{user.id}", 10, 3600, _SEARCH_LIMIT)  # per account: visitor addresses can be shared
+    return request_town_search(db, body.municipality, prov)
 
 
 class NameIn(BaseModel):
@@ -230,9 +241,11 @@ def name_search_status(query: str = Query(..., min_length=2, max_length=60), db:
     return name_status(db, src) if src else {"state": "new", "query": query.strip(), "found": 0}
 
 
-@router.post("/web-search", dependencies=[rate_limit("web-search", 10, 3600)])
-def start_name_search(body: NameIn, _: User = Depends(current_user), db: Session = Depends(get_db)):
+@router.post("/web-search")
+def start_name_search(body: NameIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """Signed-in users only, and only after the index had no match: searches the web once for that name."""
+    if _starts_search(db, name_source(db, body.query, create=False)):
+        hit(db, "web-search", f"user:{user.id}", 10, 3600, _SEARCH_LIMIT)
     return request_name_search(db, body.query)
 
 

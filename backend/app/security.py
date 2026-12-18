@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import hmac
+import os
 import random
 from datetime import timedelta
 
@@ -108,16 +109,20 @@ def client_ip(request: Request) -> str:
     secret = get_settings().proxy_secret
     if secret and hmac.compare_digest(request.headers.get("x-proxy-secret", ""), secret):
         return request.headers.get("x-client-ip", "")[:64] or "?"
+    if os.environ.get("VERCEL"):  # Vercel replaces this header with the caller's real address, so it can't be faked
+        if ip := request.headers.get("x-vercel-forwarded-for", "").split(",")[0].strip():
+            return ip[:64]
     return request.client.host if request.client else "?"
 
 
-def hit(db: Session, bucket: str, key: str, limit: int, per_seconds: int) -> None:
+def hit(db: Session, bucket: str, key: str, limit: int, per_seconds: int,
+        msg: str = "Too many requests, slow down a little") -> None:
     """Sliding-window limit stored in the database, so it holds across serverless instances and restarts."""
     now = utcnow()
     n = db.scalar(select(func.count()).select_from(RateHit).where(
         RateHit.bucket == bucket, RateHit.key == key, RateHit.at > now - timedelta(seconds=per_seconds)))
     if n >= limit:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many requests, slow down a little")
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, msg)
     db.add(RateHit(bucket=bucket, key=key[:320], at=now))
     if random.random() < 0.01:  # occasional cleanup; no window is longer than a day
         db.execute(delete(RateHit).where(RateHit.at < now - timedelta(days=1)))
