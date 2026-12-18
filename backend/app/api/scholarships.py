@@ -11,7 +11,7 @@ from ..models import (
     Application, BenefitKind, utcnow, CriterionKind as K, DiscoveryJob, JobStatus, MatchResult, Provider, SavedScholarship,
     Scholarship, ScholarshipStatus as S, Source, StudentMatch, User,
 )
-from ..ph_geo import REGIONS, canonical_province, region_of
+from ..ph_geo import REGIONS, TOWNS, canonical_province, region_of, town_key
 from ..schemas import ChatIn
 from ..security import current_user, optional_user, rate_limit
 from ..serializers import card, detail
@@ -77,7 +77,7 @@ def list_scholarships(
         if prov and any(c.kind in (K.PROVINCE,) and c.value == prov for c in geo):
             return True
         if prov and scope == "nearby" and p and p.municipality:
-            if any(c.kind == K.MUNICIPALITY and c.value.lower() in p.municipality.lower() for c in geo):
+            if any(c.kind == K.MUNICIPALITY and town_key(c.value) == town_key(p.municipality) for c in geo):
                 return True
         # a region search also covers programs limited to one of its provinces (a Laguna program is in Region IV-A)
         return bool(reg) and scope != "nearby" and any(
@@ -88,9 +88,9 @@ def list_scholarships(
         facts = facts_from_user(user)
         items = [s for s in items if not outside_area(s, facts)]
     if municipality:  # what that town's web search saved, plus programs limited to the town or its province
-        town, key = town_name(municipality).lower(), f"{town_name(municipality)}|{prov}"
+        town, key = town_key(municipality), f"{town_name(municipality)}|{prov}"
         items = [s for s in items if (s.source and (s.source.config or {}).get(TOWN_SEARCH) == key)
-                 or any(c.kind == K.MUNICIPALITY and town in c.value.lower() for c in s.criteria)
+                 or any(c.kind == K.MUNICIPALITY and town_key(c.value) == town for c in s.criteria)
                  or (prov and any(c.kind == K.PROVINCE and c.value == prov for c in s.criteria))]
     if level:
         items = [s for s in items if not any(c.kind == K.EDUCATION_LEVEL for c in s.criteria)
@@ -244,7 +244,7 @@ def popular():
 
 @router.get("/reference/geo")
 def geo():
-    return {"regions": [{"code": c, "name": n, "provinces": p} for c, (n, p) in REGIONS.items()]}
+    return {"regions": [{"code": c, "name": n, "provinces": p} for c, (n, p) in REGIONS.items()], "towns": TOWNS}
 
 
 @router.get("/reference/providers")

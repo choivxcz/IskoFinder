@@ -1,7 +1,10 @@
-"""Philippine regions -> provinces (PSGC, incl. the 2024 Negros Island Region).
-Reference data for geographic matching; municipalities are matched as free text."""
+"""Philippine regions -> provinces (PSGC, incl. the 2024 Negros Island Region), and provinces -> cities/municipalities.
+Towns: data/ph_towns.json, built from PSA PSGC (via psgc.cloud, Dec 2026); independent cities are listed under the
+province they sit in, and NCR cities under "Metro Manila"."""
+import json
 import re
 import unicodedata
+from pathlib import Path
 
 REGIONS: dict[str, tuple[str, list[str]]] = {
     "NCR": ("National Capital Region", ["Metro Manila"]),
@@ -37,6 +40,17 @@ def norm(s: str | None) -> str:
         return ""
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+
+
+TOWNS: dict[str, list[str]] = json.loads((Path(__file__).parent / "data" / "ph_towns.json").read_text(encoding="utf-8"))
+
+
+def town_key(s: str | None) -> str:
+    """Compares town names written different ways: "City of Calamba", "Calamba City" and "Calamba" are one place."""
+    k = norm(s)
+    k = re.sub(r"^(city|municipality|town) of ", "", k)
+    k = re.sub(r" (city|municipality)$", "", k)
+    return re.sub(r"^sta ", "santa ", re.sub(r"^sto ", "santo ", k))
 
 
 def _region_aliases() -> dict[str, str]:

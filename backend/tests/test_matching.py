@@ -123,3 +123,12 @@ def test_known_province_rules_out_other_towns_without_own_town():
     tesda = [crit(K.PROVINCE, "Iloilo"), crit(K.MUNICIPALITY, "Anilao")]
     assert outside_area(S(ascent), st) and outside_area(S(tesda), st)
     assert not outside_area(S([crit(K.PROVINCE, "Albay"), crit(K.MUNICIPALITY, "Daraga")]), st)  # own province: ask for town
+
+
+def test_town_names_written_differently_are_one_place_and_prefixes_are_not():
+    from app.ph_geo import TOWNS, town_key
+    assert town_key("City of Calamba") == town_key("Calamba City") == town_key("Calamba")
+    assert town_key("Sta. Cruz") == town_key("Santa Cruz")
+    assert town_key("San Jose") != town_key("San Jose del Monte City")
+    assert "Santa Cruz" in TOWNS["Laguna"] and "Biñan City" in TOWNS["Laguna"] and len(TOWNS["Metro Manila"]) == 17
+    assert "Cotabato City" in TOWNS["Maguindanao del Norte"]

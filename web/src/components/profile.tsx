@@ -1,4 +1,5 @@
 "use client";
+import { useState } from "react";
 import { useApi } from "@/lib/api";
 import { LEVEL } from "@/lib/format";
 import type { Profile, Region } from "@/lib/types";
@@ -47,8 +48,31 @@ export function financialBody(f: FinancialForm) {
 type Set<T> = (patch: Partial<T>) => void;
 type Errs = Record<string, string>;
 
+const OTHER = "\u0000other";
+
+/** Cities and towns of one province (PSGC). A name the list lacks (a new city, an older spelling) can still be typed. */
+export function TownSelect({ id, towns, value, onChange, className, placeholder = "City / town" }:
+  { id?: string; towns: string[]; value: string; onChange: (v: string) => void; className?: string; placeholder?: string }) {
+  const [typing, setTyping] = useState(false);
+  const listed = !value || towns.includes(value);
+  if (typing || (!listed && towns.length === 0)) {
+    const In = className === undefined ? Input : "input";  // no className: the form's own field style
+    return <In id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} maxLength={60} autoFocus={typing} className={className} />;
+  }
+  const Sel = className === undefined ? Select : "select";
+  return (
+    <Sel id={id} value={value} disabled={!towns.length} className={className}
+      onChange={(e) => { if (e.target.value === OTHER) { setTyping(true); onChange(""); } else onChange(e.target.value); }}>
+      <option value="">{towns.length ? "Any city / town" : "Pick a province first"}</option>
+      {!listed && <option value={value}>{value}</option>}
+      {towns.map((t) => <option key={t}>{t}</option>)}
+      {towns.length > 0 && <option value={OTHER}>Not listed? Type it…</option>}
+    </Sel>
+  );
+}
+
 export function LocationFields({ f, set, err = {} }: { f: ProfileForm; set: Set<ProfileForm>; err?: Errs }) {
-  const { data } = useApi<{ regions: Region[] }>("/reference/geo");
+  const { data } = useApi<{ regions: Region[]; towns: Record<string, string[]> }>("/reference/geo");
   const regions = data?.regions ?? [];
   const provinces = regions.find((r) => r.code === f.region)?.provinces ?? [];
   return (
@@ -60,13 +84,14 @@ export function LocationFields({ f, set, err = {} }: { f: ProfileForm; set: Set<
         </Select>)}
       </Field>
       <Field label="Province" error={err.province} hint={f.region === "NCR" ? "Metro Manila counts as one province here." : undefined}>{(id) => (
-        <Select id={id} value={f.province} disabled={!provinces.length} onChange={(e) => set({ province: e.target.value })}>
+        <Select id={id} value={f.province} disabled={!provinces.length} onChange={(e) => set({ province: e.target.value, municipality: "" })}>
           <option value="">{f.region ? "Select province" : "Pick a region first"}</option>
           {provinces.map((p) => <option key={p}>{p}</option>)}
         </Select>)}
       </Field>
       <Field label="City or municipality" error={err.municipality} hint="Local government scholarships often limit by town." className="sm:col-span-2">
-        {(id) => <Input id={id} value={f.municipality} onChange={(e) => set({ municipality: e.target.value })} placeholder="e.g. Santa Cruz" />}
+        {(id) => <TownSelect id={id} towns={data?.towns?.[f.province] ?? []} value={f.municipality} onChange={(v) => set({ municipality: v })}
+          placeholder="e.g. Santa Cruz" />}
       </Field>
     </div>
   );

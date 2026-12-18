@@ -3,6 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Bot, ChevronLeft, ChevronRight, MapPin, Search, SearchX, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { TownSelect } from "@/components/profile";
 import { RowSkeleton, ScholarshipRow } from "@/components/scholarship";
 import { Button, Empty, ErrorNote } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
@@ -28,7 +29,7 @@ function Discover() {
   const { user } = useAuth();
   const [panel, setPanel] = useState(false);
   const { data, error, loading, reload } = useApi<List>(`/scholarships?${sp.toString()}`);
-  const { data: geo } = useApi<{ regions: Region[] }>("/reference/geo");
+  const { data: geo } = useApi<{ regions: Region[]; towns: Record<string, string[]> }>("/reference/geo");
   const { data: popular } = useApi<{ items: string[] }>("/reference/popular");
 
   function update(patch: Record<string, string | string[] | null>, keepPage = false) {
@@ -98,7 +99,7 @@ function Discover() {
         <h1 className="mt-2 text-[26px] leading-[1.15] md:text-[32px]">Find scholarships you can actually apply to</h1>
       </div>
 
-      <CommandBar regions={geo?.regions ?? []} signedIn={!!user} update={update} />
+      <CommandBar regions={geo?.regions ?? []} towns={geo?.towns ?? {}} signedIn={!!user} update={update} />
       <GeoBanner onDone={reload} signedIn={!!user} />
       <PlaceNote regions={geo?.regions ?? []} signedIn={!!user} />
       {!sp.get("q") && !!popular?.items.length && (
@@ -173,7 +174,7 @@ function Discover() {
 }
 
 /** Keyword search and the Philippine location selector in one bar. A town plus province runs (or reuses) a web search. */
-function CommandBar({ regions, signedIn, update }: { regions: Region[]; signedIn: boolean; update: (p: Record<string, string | string[] | null>) => void }) {
+function CommandBar({ regions, towns, signedIn, update }: { regions: Region[]; towns: Record<string, string[]>; signedIn: boolean; update: (p: Record<string, string | string[] | null>) => void }) {
   const sp = useSearchParams();
   const router = useRouter();
   const [q, setQ] = useState(sp.get("q") ?? "");
@@ -211,17 +212,17 @@ function CommandBar({ regions, signedIn, update }: { regions: Region[]; signedIn
         </label>
         <div className="grid grid-cols-3 border-t border-line md:flex md:border-t-0 md:border-l">
           <label className="flex h-12 items-center border-r border-line px-3 md:h-auto md:w-40"><span className="sr-only">Region</span>
-            <select value={region} onChange={(e) => { setRegion(e.target.value); setProvince(""); }} className={`${field} w-full`}>
+            <select value={region} onChange={(e) => { setRegion(e.target.value); setProvince(""); setTown(""); }} className={`${field} w-full`}>
               <option value="">All regions</option>{regions.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
             </select>
           </label>
           <label className="flex h-12 items-center border-r border-line px-3 md:h-auto md:w-40"><span className="sr-only">Province</span>
-            <select value={province} onChange={(e) => setProvince(e.target.value)} className={`${field} w-full`}>
+            <select value={province} onChange={(e) => { setProvince(e.target.value); setTown(""); }} className={`${field} w-full`}>
               <option value="">Any province</option>{provinces.map((p) => <option key={p}>{p}</option>)}
             </select>
           </label>
           <label className="flex h-12 items-center gap-2 px-3 md:h-auto md:w-44"><MapPin className="size-4 shrink-0 text-muted" aria-hidden /><span className="sr-only">City or municipality</span>
-            <input value={town} onChange={(e) => setTown(e.target.value)} placeholder="City / town" maxLength={60} className={`${field} w-full`} />
+            <TownSelect key={province} towns={towns[province] ?? []} value={town} onChange={setTown} className={`${field} w-full disabled:opacity-60`} />
           </label>
         </div>
         <div className="border-t border-line p-1.5 md:border-t-0"><button className="pressable h-11 w-full rounded-sm bg-brand-700 px-5 text-[14px] font-semibold text-canvas hover:bg-brand-900 md:h-full">Search</button></div>

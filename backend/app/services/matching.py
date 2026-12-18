@@ -8,7 +8,7 @@ from datetime import date
 from types import SimpleNamespace
 
 from ..models import CriterionKind as K, EduLevel, MatchResult as R, Provenance, VerificationStatus
-from ..ph_geo import REGIONS, canonical_province, norm, region_of
+from ..ph_geo import REGIONS, canonical_province, norm, region_of, town_key
 
 WEIGHTS = {K.REGION: 3, K.PROVINCE: 3, K.MUNICIPALITY: 3, K.EDUCATION_LEVEL: 3, K.COURSE: 2, K.YEAR_LEVEL: 1,
            K.MAX_GWA: 2, K.MIN_PERCENT_GRADE: 2, K.MAX_INCOME: 2, K.MIN_AGE: 1, K.MAX_AGE: 1, K.CITIZENSHIP: 1,
@@ -107,7 +107,7 @@ def _geo_check(rows, st: StudentFacts) -> tuple[str, str, str]:
             return "MISSING", req, "Add your barangay to check this requirement."
         ok = any(norm(a) == norm(st.barangay) for a in allowed)
         towns = [r.value for r in rows if r.kind == K.MUNICIPALITY]
-        if ok and towns and st.municipality and not any(norm(a) in norm(st.municipality) for a in towns):
+        if ok and towns and st.municipality and not any(town_key(a) == town_key(st.municipality) for a in towns):
             ok = False  # same barangay name in another town
         return ("MATCH" if ok else "NO_MATCH", req,
                 f"You live in Barangay {st.barangay}." + ("" if ok else " This scholarship is limited to " + ", ".join(allowed) + "."))
@@ -121,7 +121,7 @@ def _geo_check(rows, st: StudentFacts) -> tuple[str, str, str]:
             return "NO_MATCH", req, "This scholarship is limited to " + ", ".join(allowed) + ", outside where you live."
         if not st.municipality:
             return "MISSING", req, "Add your municipality/city to check this requirement."
-        ok = any(norm(a) == norm(st.municipality) or norm(a) in norm(st.municipality) for a in allowed)
+        ok = any(town_key(a) == town_key(st.municipality) for a in allowed)  # not "contains": San Jose is not San Jose del Monte
         if ok and provs and st.province and canonical_province(st.province) not in [r.value for r in provs]:
             ok = False
         return ("MATCH" if ok else "NO_MATCH", req,
