@@ -114,6 +114,20 @@ export default function ScholarshipPage() {
           {s.announcementUrl && <a href={s.announcementUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex h-10 items-center gap-1.5 rounded-md bg-brand-700 px-4 text-[14px] font-semibold text-white transition-colors hover:bg-brand-900">Open original post<ExternalLink className="size-3.5" /></a>}
           {s.applicationUrl && s.applicationUrl !== s.announcementUrl && <a href={s.applicationUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex h-10 items-center gap-1.5 rounded-md border border-brand-200 bg-surface px-4 text-[14px] font-semibold text-brand-700 transition-colors hover:border-brand-500">Application page<ExternalLink className="size-3.5" /></a>}
         </div>
+        {!!s.otherSources?.length && (
+          <div className="mt-3 rounded-lg border border-line px-4 py-3">
+            <p className="eyebrow text-muted">Also posted at</p>
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {s.otherSources.map((o) => (
+                <li key={o.url}>
+                  <a href={o.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-[13px] font-medium text-ink-2 transition-colors hover:border-brand-500 hover:text-brand-700">
+                    {o.host}{o.social ? " · post" : ""}{o.postedAt ? ` · ${fmtDate(o.postedAt)}` : ""}<ExternalLink className="size-3" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className="mt-5 space-y-2">
           {s.isDemo && <Callout tone="neutral" icon={<FlaskConical className="size-4" />} title="Demo data">This record is sample data for trying the app. It is not a real scholarship.</Callout>}

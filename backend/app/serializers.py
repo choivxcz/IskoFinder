@@ -72,6 +72,7 @@ def detail(s: Scholarship, m: StudentMatch | None = None, saved: bool = False, a
                      "isCurrent": p.is_current, "provenance": p.provenance.value, "evidence": p.evidence} for p in s.periods],
         "fieldProvenance": {k: v for k, v in (s.field_provenance or {}).items() if not k.startswith("_")},
         "application": application_out(application) if application else None,
+        "otherSources": other_sources(s),
     })
     return out
 
@@ -108,3 +109,28 @@ def job_out(j: DiscoveryJob) -> dict:
 def notification_out(n: Notification) -> dict:
     return {"id": n.id, "kind": n.kind, "title": n.title, "body": n.body, "scholarshipId": n.scholarship_id,
             "readAt": _d(n.read_at), "createdAt": _d(n.created_at)}
+
+
+def other_sources(s: Scholarship, limit: int = 6) -> list[dict]:
+    """Every other post or page about this program (official sites first, then pages, then social posts), so a student
+    can compare them when one source says too little."""
+    from sqlalchemy import select
+    from urllib.parse import urlsplit
+    from sqlalchemy.orm import object_session
+    from .models import DiscoveredAnnouncement
+    from .services.dedupe import canonical_url
+    from .services.pipeline import NO_FETCH, source_rank
+    db = object_session(s)
+    if not db:
+        return []
+    seen, out = {canonical_url(s.announcement_url)} if s.announcement_url else set(), []
+    rows = db.execute(select(DiscoveredAnnouncement.url, DiscoveredAnnouncement.content_text, DiscoveredAnnouncement.published_at)
+                      .where(DiscoveredAnnouncement.scholarship_id == s.id)).all()
+    for url, text, posted in sorted(rows, key=lambda r: -source_rank(r[0], (r[1] or "").startswith("Web search summary"))):
+        u = _web(url)
+        if not u or canonical_url(u) in seen:
+            continue
+        seen.add(canonical_url(u))
+        host = (urlsplit(u).hostname or "").removeprefix("www.")
+        out.append({"url": u, "host": host, "social": bool(NO_FETCH.search(host)), "postedAt": _d(posted)})
+    return out[:limit]

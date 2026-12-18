@@ -20,7 +20,7 @@ from ..models import (
 from ..config import get_settings
 from ..ph_geo import canonical_lgu, norm
 from . import status as status_engine
-from .connectors import NO_FETCH, ConnectorUnavailable, FetchedItem, fetch_source
+from .connectors import NO_FETCH, ConnectorUnavailable, FetchedItem, _client, _page_item, fetch_source
 from .dedupe import canonical_url, fingerprint, is_duplicate, tokens
 from ..ml import page_classifier
 from .extraction import Extracted, _today, extract_heuristic, extract_llm, ground, normalize_geo, parse_iso, _KEYWORDS
@@ -320,7 +320,7 @@ def rematch_user(db: Session, user: User) -> None:
 
 # ---------------- ingestion ----------------
 def ingest(db: Session, item: FetchedItem, source: Source | None, job: DiscoveryJob | None, *,
-           is_demo: bool = False) -> tuple[str, Scholarship | None]:
+           is_demo: bool = False, attach_to: Scholarship | None = None) -> tuple[str, Scholarship | None]:
     """Process one fetched item. Returns (outcome, scholarship). Outcomes: SEEN, NOT_SCHOLARSHIP, SKIPPED, CREATED, UPDATED, FAILED."""
     h = content_hash(item.url, item.text)
     old = db.scalar(select(DiscoveredAnnouncement).where(DiscoveredAnnouncement.content_hash == h))
@@ -363,6 +363,11 @@ def ingest(db: Session, item: FetchedItem, source: Source | None, job: Discovery
                                      is_renewal_only=ex.is_renewal_only, accepting_explicit=ex.accepting_now_explicit,
                                      program_ongoing=ex.program_ongoing, published_on=parse_iso(ex.published_on) or item.published_at)
     # A closed call is kept (shown as Closed with its last dates); a renewal notice is for current scholars only.
+    if st == S.RENEWAL and attach_to:  # the program's own page, written for current scholars: a source, not a new call
+        ann.scholarship_id, ann.state, ann.classification_reason = attach_to.id, AS.DUPLICATE, f"Program page for current scholars: {why}"
+        if source_rank(ann.url, item.lead) > source_rank(attach_to.announcement_url, attach_to.is_lead):
+            attach_to.announcement_url = ann.url
+        return "UPDATED", attach_to
     if st == S.RENEWAL:
         ann.state, ann.classification_reason = AS.SKIPPED, f"Not an opening: {why}"
         return "SKIPPED", None
@@ -406,8 +411,30 @@ _OFFICIAL_HOST = re.compile(r"(^|\.)(gov|edu)\.ph$", re.I)
 
 def source_rank(url: str | None, lead: bool) -> int:
     """Which link best backs a record: an official .gov.ph/.edu.ph page, then any page we read, then a search preview."""
-    host = urlsplit(url or "").hostname or ""
-    return (2 if _OFFICIAL_HOST.search(host) else 0) + (0 if lead or NO_FETCH.search(host) else 1)
+    parts = urlsplit(url or "")
+    host = parts.hostname or ""
+    return (4 if _OFFICIAL_HOST.search(host) else 0) + (0 if lead or NO_FETCH.search(host) else 2) \
+        + (0 if _UTILITY_PAGE.search(parts.path) else 1)  # a contact or login page says little about the program
+
+
+_UTILITY_PAGE = re.compile(r"/(contact|about|login|log-in|signin|sign-in|register|privacy|terms|help|faqs?)(-us)?/?$", re.I)
+MAX_HOME_READS_PER_SCAN = 2  # free (no search), but each is a page fetch plus one AI read
+
+
+def read_official_home(db: Session, s: Scholarship, source: Source | None, job: DiscoveryJob | None) -> None:
+    """When an official site gave only an inner page (e.g. its contact page), read its front page too: programs like
+    Iskolar ng Laguna post their requirements and dates there. The better page then becomes the link."""
+    parts = urlsplit(s.announcement_url or "")
+    if s.is_lead or not _OFFICIAL_HOST.search(parts.hostname or "") or parts.path in ("", "/"):
+        return
+    try:
+        with _client() as client:
+            item = _page_item(f"{parts.scheme}://{parts.netloc}/", client)
+    except Exception as e:  # robots.txt, timeout, a down site: keep what we have
+        log.info("could not read %s front page: %s", parts.netloc, e)
+        return
+    ingest(db, item, source, job, attach_to=s)
+    db.commit()
 
 
 MAX_CHECKS_PER_SCAN = 3  # each check spends one web search
@@ -511,6 +538,10 @@ def run_source(db: Session, source_id: int, trigger: str = "SCHEDULED") -> Disco
                 if s not in checked:
                     hide_if_unbacked(db, s)
             db.commit()
+            touched = db.scalars(select(Scholarship).join(DiscoveredAnnouncement, DiscoveredAnnouncement.scholarship_id == Scholarship.id)
+                                 .where(DiscoveredAnnouncement.job_id == job.id).distinct()).all()
+            for s in [s for s in touched if not s.is_lead and _UTILITY_PAGE.search(urlsplit(s.announcement_url or "").path)][:MAX_HOME_READS_PER_SCAN]:
+                read_official_home(db, s, source, job)
         job.status = JobStatus.PARTIAL if job.extraction_failures else JobStatus.SUCCEEDED
         source.last_success_at, source.consecutive_failures, source.last_error = utcnow(), 0, None
         source.next_scan_at = utcnow() + timedelta(minutes=source.interval_minutes)

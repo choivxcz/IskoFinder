@@ -481,3 +481,23 @@ def test_a_programs_own_site_merges_with_its_local_governments_posts(db):
     s1 = pipeline._provider(db, "Provincial Government of Laguna", None, src, "Iskolar ng Laguna")
     assert pipeline._provider(db, "Iskolar ng Laguna", None, src, "Iskolar ng Laguna") is s1
     assert pipeline._provider(db, None, None, src, "DOST Scholarship") is None  # an unnamed maker is not guessed
+
+
+def test_an_official_front_page_outranks_its_contact_page():
+    r = pipeline.source_rank
+    assert r("https://iskolar.laguna.gov.ph/", False) > r("https://iskolar.laguna.gov.ph/contact-us", False) \
+        > r("https://news.example.com/iskolar", False) > r("https://www.facebook.com/x/posts/1", True)
+
+
+def test_a_contact_page_link_is_replaced_by_the_sites_front_page(db, monkeypatch):
+    text = "The Iskolar ng Laguna scholarship program is ongoing for college students of Laguna. Requirements: grades."
+    _, s = pipeline.ingest(db, FetchedItem(url="https://iskolar.laguna.gov.ph/contact-us", title="Iskolar ng Laguna", text=text + " Helpdesk hotlines."), source(db), None)
+    assert s
+    home = FetchedItem(url="https://iskolar.laguna.gov.ph/", title="Iskolar ng Laguna",
+                       text=text + " Requirements: Registration Form, Copy of Grades. Submission November 16 to December 4, 2099.")
+    seen = []
+    monkeypatch.setattr(pipeline, "_page_item", lambda u, c: seen.append(u) or home)
+    pipeline.read_official_home(db, s, source(db), None)
+    assert seen == ["https://iskolar.laguna.gov.ph/"] and s.announcement_url == "https://iskolar.laguna.gov.ph/"
+    from app.serializers import other_sources
+    assert [o["url"] for o in other_sources(s)] == ["https://iskolar.laguna.gov.ph/contact-us"]

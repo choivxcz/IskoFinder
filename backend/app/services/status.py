@@ -31,6 +31,8 @@ def classify(
         return S.RENEWAL, "Announcement is for existing scholars renewing their grant"
     if opens_on and closes_on and opens_on > closes_on:
         return S.UNVERIFIED, f"Opening date {opens_on} is after the deadline {closes_on}"
+    if closes_on and today > closes_on and program_ongoing:  # e.g. Iskolar ng Laguna: one semester's window ended, the program goes on
+        return S.ONGOING, f"Program is running; its last window closed on {closes_on:%B %d, %Y}. Watch for the next call"
     if closes_on and today > closes_on:
         return S.CLOSED, f"Deadline passed on {closes_on:%B %d, %Y}"
     if opens_on and today < opens_on:

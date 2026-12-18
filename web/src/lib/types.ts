@@ -22,6 +22,7 @@ export interface Detail extends Card {
   applicationInstructions: string | null; applicationUrl: string | null; announcementUrl: string | null;
   announcementPublishedAt: string | null; lastVerifiedAt: string | null; updatedAt: string; hasApplicationFee: boolean | null;
   isRenewalOnly: boolean; conflicts: string[];
+  otherSources?: { url: string; host: string; social: boolean; postedAt: string | null }[];
   source: { name: string; kind: string; category: string } | null;
   providerInfo: { name: string; type: string; website: string | null; isOfficial: boolean; description: string | null } | null;
   eligibility: { id: number; kind: string; value: string | null; numericValue: number | null; description: string; provenance: Provenance; evidence: string | null }[];

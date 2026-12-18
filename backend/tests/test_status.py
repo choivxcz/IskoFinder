@@ -61,3 +61,12 @@ def test_ongoing_program():
 
 def test_override_wins():
     assert c(closes=T + timedelta(days=30), override=S.SUSPENDED) == S.SUSPENDED
+
+
+def test_a_running_program_whose_last_window_passed_stays_ongoing():
+    from datetime import date
+    from app.models import ScholarshipStatus as S
+    from app.services.status import classify
+    st, why = classify(today=date(2026, 12, 19), opens_on=date(2026, 11, 16), closes_on=date(2026, 12, 4), program_ongoing=True)
+    assert st == S.ONGOING and "December 04, 2026" in why
+    assert classify(today=date(2026, 12, 19), opens_on=None, closes_on=date(2026, 12, 4))[0] == S.CLOSED
