@@ -11,7 +11,7 @@ const BTN: Record<BtnVariant, string> = {
   ghost: "text-ink-2 hover:bg-wash hover:text-ink",
   danger: "bg-surface text-bad border border-bad/30 hover:bg-bad-bg",
 };
-const SIZE = { sm: "h-9 px-3.5 text-[13.5px] gap-1.5", md: "h-11 px-4.5 text-[14px] gap-2", lg: "h-12 px-5.5 text-[15px] gap-2" };
+const SIZE = { sm: "h-9 pointer-coarse:h-11 px-3.5 text-[13.5px] gap-1.5", md: "h-11 px-4.5 text-[14px] gap-2", lg: "h-12 px-5.5 text-[15px] gap-2" };
 
 type BtnProps = React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: BtnVariant; size?: keyof typeof SIZE; loading?: boolean };
 export const Button = forwardRef<HTMLButtonElement, BtnProps>(function Button(
@@ -73,7 +73,7 @@ export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTML
   return <input ref={ref} className={`${INPUT} ${className}`} {...p} />;
 });
 export function Select({ className = "", children, ...p }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={`${INPUT} appearance-none bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2212%22 height=%2212%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23666c65%22 stroke-width=%222.5%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[right_12px_center] bg-no-repeat pr-9 ${className}`} {...p}>{children}</select>;
+  return <select className={`${INPUT} select-arrow appearance-none pr-9 ${className}`} {...p}>{children}</select>;
 }
 export function Textarea({ className = "", ...p }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea className={`${INPUT} h-auto min-h-24 py-2.5 ${className}`} {...p} />;
@@ -88,7 +88,7 @@ export function Toggle({ checked, onChange, label, description }: { checked: boo
         {description && <span className="mt-0.5 block text-sm text-muted">{description}</span>}
       </label>
       <button type="button" id={id} role="switch" aria-checked={checked} onClick={() => onChange(!checked)}
-        className={`relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition-colors duration-200 ${checked ? "bg-brand-700" : "bg-line-2"}`}>
+        className={`tap relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition-colors duration-200 ${checked ? "bg-brand-700" : "bg-line-2"}`}>
         <span className={`absolute top-1 left-1 size-5 rounded-full bg-surface shadow transition-transform duration-300 ease-[var(--ease-out-quint)] ${checked ? "translate-x-5" : ""}`} />
       </button>
     </div>
@@ -111,7 +111,7 @@ export function ErrorNote({ error, onRetry }: { error: { message: string } | nul
   return (
     <div role="alert" className="flex items-center justify-between gap-4 rounded-md border border-bad-line bg-bad-bg px-4 py-3 text-sm text-bad">
       <span>{error.message}</span>
-      {onRetry && <button onClick={onRetry} className="pressable font-semibold underline-offset-2 hover:underline">Try again</button>}
+      {onRetry && <button onClick={onRetry} className="tap pressable shrink-0 font-semibold underline-offset-2 hover:underline">Try again</button>}
     </div>
   );
 }

@@ -21,8 +21,8 @@ export default function SettingsPage() {
   return (
     <div>
       <PageHeader kicker="Your account" title="Profile & settings" sub="Changes to your profile re-check every match straight away." />
-      <nav aria-label="Settings sections" className="scrollbar-none -mt-2 mb-8 flex gap-1 overflow-x-auto">
-        {PARTS.map(([k, l]) => <a key={k} href={`#${k}`} className="shrink-0 rounded-md px-3 py-1.5 text-[13.5px] font-medium text-ink-2 hover:bg-wash hover:text-ink">{l}</a>)}
+      <nav aria-label="Settings sections" className="scrollbar-none -mx-4 -mt-2 mb-8 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:px-0">
+        {PARTS.map(([k, l]) => <a key={k} href={`#${k}`} className="shrink-0 rounded-md px-3 py-1.5 text-[13.5px] font-medium pointer-coarse:py-3 text-ink-2 hover:bg-wash hover:text-ink">{l}</a>)}
       </nav>
       {!p ? <Skeleton className="h-96" /> : <div>
         <ProfileCard p={p} onSaved={setData} />

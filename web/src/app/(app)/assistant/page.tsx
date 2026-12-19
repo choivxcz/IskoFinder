@@ -123,16 +123,16 @@ export default function AssistantPage() {
                 <div className="mt-2 h-0.5 w-48 overflow-hidden rounded-full bg-line"><div className="h-full w-1/3 animate-[desk_1.4s_var(--ease-in-out)_infinite] bg-brand-700" /></div>
               </div>
             )}
-            <div ref={end} />
+            <div ref={end} className="scroll-mb-40 lg:scroll-mb-24" />
           </div>
         )}
 
-        <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="sticky bottom-20 bg-canvas/95 pt-2 pb-2 backdrop-blur lg:bottom-0 lg:pb-4">
+        <form onSubmit={(e) => { e.preventDefault(); send(text); }} className="sticky bottom-(--tabbar) z-10 bg-canvas/95 pt-2 pb-3 backdrop-blur lg:pb-4">
           <div className="flex items-end gap-2 rounded-xl border border-line-2 bg-surface p-2 shadow-[var(--shadow-card)] focus-within:border-brand-700 focus-within:ring-4 focus-within:ring-brand-50">
-            <textarea aria-label="Your question" rows={1} value={text} maxLength={2000} onChange={(e) => setText(e.target.value)}
+            <textarea aria-label="Your question" rows={1} enterKeyHint="send" value={text} maxLength={2000} onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text); } }}
               placeholder="Ask about deadlines, requirements, or what fits you…" className="field-sizing-content max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2 py-2 text-[15px] outline-none placeholder:text-muted" />
-            <button type="submit" disabled={busy || text.trim().length < 2} aria-label="Send" className="pressable grid size-10 place-items-center rounded-md bg-brand-700 text-canvas hover:bg-brand-900 disabled:opacity-30"><ArrowUp className="size-5" /></button>
+            <button type="submit" disabled={busy || text.trim().length < 2} aria-label="Send" className="pressable grid size-10 place-items-center rounded-md bg-brand-700 pointer-coarse:size-11 text-canvas hover:bg-brand-900 disabled:opacity-30"><ArrowUp className="size-5" /></button>
           </div>
         </form>
       </div>
@@ -178,7 +178,7 @@ function Snap({ k, children }: { k: string; children: React.ReactNode }) {
   return <div className="flex justify-between gap-3"><dt className="text-muted">{k}</dt><dd className="truncate text-right text-ink-2">{children ?? <span className="text-muted">Not set</span>}</dd></div>;
 }
 function FollowUp({ q, onClick }: { q: string; onClick: () => void }) {
-  return <button onClick={onClick} className="pressable rounded-md border border-line-2 bg-surface px-3 py-1.5 text-left text-[13px] text-ink-2 hover:border-brand-700 hover:text-ink">{q}</button>;
+  return <button onClick={onClick} className="pressable rounded-md border border-line-2 bg-surface px-3 py-1.5 text-left text-[13px] pointer-coarse:py-2.5 text-ink-2 hover:border-brand-700 hover:text-ink">{q}</button>;
 }
 
 /** One cited record in the sources list. */
@@ -189,7 +189,7 @@ function Dossier({ c, n }: { c: Citation; n: number }) {
         <span className="pt-0.5 font-mono text-[12px] text-brand-700">[{n}]</span>
         <span className="min-w-0">
           <span className="block text-[14.5px] leading-snug font-medium group-hover:text-brand-700">{c.title}</span>
-          <span className="mt-0.5 flex items-center gap-1.5 truncate text-[12.5px] text-muted">{c.provider}{c.verification === "VERIFIED" && <ShieldCheck className="size-3.5 shrink-0 text-ok" aria-label="Verified" />}</span>
+          <span className="mt-0.5 flex items-center gap-1.5 truncate text-[12.5px] text-muted"><span className="truncate">{c.provider}</span>{c.verification === "VERIFIED" && <ShieldCheck className="size-3.5 shrink-0 text-ok" aria-label="Verified" />}</span>
         </span>
         <span className="flex flex-col items-end gap-1 text-[12px]">
           <StatusBadge status={c.status} />{c.closes_on && <span className="font-mono text-muted">Due {fmtDate(c.closes_on, { month: "short", day: "numeric" })}</span>}
@@ -208,7 +208,7 @@ function Markdown({ text, cites }: { text: string; cites: Citation[] }) {
     if (/^_[^_]+_$/.test(p)) return <em key={i} className="text-muted">{p.slice(1, -1)}</em>;
     const m = p.match(/^\[#(\d+)\]$/);
     if (m) return num.has(+m[1])
-      ? <Link key={i} href={`/scholarships/${m[1]}`} className="mx-0.5 rounded bg-brand-50 px-1 align-super font-mono text-[10.5px] text-brand-700 hover:underline">{num.get(+m[1])}</Link>
+      ? <Link key={i} href={`/scholarships/${m[1]}`} className="tap mx-0.5 rounded bg-brand-50 px-1 align-super font-mono text-[10.5px] text-brand-700 hover:underline">{num.get(+m[1])}</Link>
       : null; // drop citations to records we did not return
     return p;
   });

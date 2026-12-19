@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, Bot, Check, ExternalLink, FlaskConical, Globe, ListChecks, Quote, Search, ShieldCheck } from "lucide-react";
 import { EligibilityChecks, MatchRuler, ProvenanceTag, SaveButton, ScholarshipRow, StatusBadge, moneyOf, sourceHost } from "@/components/scholarship";
 import { Badge, Button, ButtonLink, ErrorNote, Skeleton } from "@/components/ui";
@@ -9,12 +9,13 @@ import { useToast } from "@/components/Toast";
 import { ApiError, api, useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { BENEFIT, DISCLAIMER, LEVEL, MATCH, daysUntil, deadlineText, fmtDate, peso, timeAgo } from "@/lib/format";
-import { lenis } from "@/lib/motion";
+import { centerCurrent, lenis } from "@/lib/motion";
 import type { Application, Detail } from "@/lib/types";
 
 const SECTIONS = [["funding", "Funding"], ["eligibility", "Eligibility"], ["documents", "Documents"], ["apply", "How to apply"], ["dates", "Dates"], ["source", "Source"]];
 const METHOD: Record<string, string> = { ONLINE: "Online form", IN_PERSON: "In person", EMAIL: "By email", MAIL: "By mail", MIXED: "Several ways" };
-const jump = (k: string) => { if (lenis) lenis.scrollTo(`#${k}`, { offset: -90 }); else document.getElementById(k)?.scrollIntoView(); };
+// resize() first: right after loading, Lenis still has the shorter page's height. The sections' scroll margin clears the header.
+const jump = (k: string) => { if (lenis) { lenis.resize(); lenis.scrollTo(`#${k}`); } else document.getElementById(k)?.scrollIntoView(); };
 
 /** Which section is being read: the last one whose top has passed a third of the screen. */
 function useSpy(ids: string[]) {
@@ -48,6 +49,8 @@ export default function ScholarshipPage() {
   const { data: s, error, reload, setData } = useApi<Detail>(`/scholarships/${id}`);
   const [starting, setStarting] = useState(false);
   const spy = useSpy(SECTIONS.map(([k]) => k));
+  const strip = useRef<HTMLElement>(null);
+  useEffect(() => centerCurrent(strip.current), [spy]);
 
   async function start() {
     if (!user) return router.push(`/login?next=/scholarships/${id}`);
@@ -78,7 +81,7 @@ export default function ScholarshipPage() {
 
   return (
     <article className="pb-24 lg:pb-0">
-      <Link href="/scholarships" className="group mb-6 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-muted hover:text-ink"><ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" />Back to discovery</Link>
+      <Link href="/scholarships" className="tap group mb-6 inline-flex items-center gap-1.5 text-[13.5px] font-medium text-muted hover:text-ink"><ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" />Back to discovery</Link>
 
       <header className="border-b border-line pb-8">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[13.5px]">
@@ -111,8 +114,8 @@ export default function ScholarshipPage() {
             <p className="truncate text-[15px] font-semibold text-ink">{sourceHost(s.announcementUrl ?? s.applicationUrl) ?? "No source link on record"}</p>
             <p className="text-[12.5px] text-ink-2">Found through {s.source ? s.source.name : "a manual submission"}{s.announcementPublishedAt ? ` · posted ${fmtDate(s.announcementPublishedAt)}` : ""}</p>
           </div>
-          {s.announcementUrl && <a href={s.announcementUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex h-10 items-center gap-1.5 rounded-md bg-brand-700 px-4 text-[14px] font-semibold text-white transition-colors hover:bg-brand-900">Open original post<ExternalLink className="size-3.5" /></a>}
-          {s.applicationUrl && s.applicationUrl !== s.announcementUrl && <a href={s.applicationUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex h-10 items-center gap-1.5 rounded-md border border-brand-200 bg-surface px-4 text-[14px] font-semibold text-brand-700 transition-colors hover:border-brand-500">Application page<ExternalLink className="size-3.5" /></a>}
+          {s.announcementUrl && <a href={s.announcementUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex h-10 pointer-coarse:h-11 items-center gap-1.5 rounded-md max-sm:w-full max-sm:justify-center bg-brand-700 px-4 text-[14px] font-semibold text-white transition-colors hover:bg-brand-900">Open original post<ExternalLink className="size-3.5" /></a>}
+          {s.applicationUrl && s.applicationUrl !== s.announcementUrl && <a href={s.applicationUrl} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex h-10 pointer-coarse:h-11 items-center gap-1.5 rounded-md max-sm:w-full max-sm:justify-center border border-brand-200 bg-surface px-4 text-[14px] font-semibold text-brand-700 transition-colors hover:border-brand-500">Application page<ExternalLink className="size-3.5" /></a>}
         </div>
         {!!s.otherSources?.length && (
           <div className="mt-3 rounded-lg border border-line px-4 py-3">
@@ -120,7 +123,7 @@ export default function ScholarshipPage() {
             <ul className="mt-2 flex flex-wrap gap-2">
               {s.otherSources.map((o) => (
                 <li key={o.url}>
-                  <a href={o.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-[13px] font-medium text-ink-2 transition-colors hover:border-brand-500 hover:text-brand-700">
+                  <a href={o.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex min-h-9 pointer-coarse:min-h-11 items-center gap-1.5 rounded-md border border-line bg-surface px-3 text-[13px] font-medium text-ink-2 transition-colors hover:border-brand-500 hover:text-brand-700">
                     {o.host}{o.social ? " · post" : ""}{o.postedAt ? ` · ${fmtDate(o.postedAt)}` : ""}<ExternalLink className="size-3" />
                   </a>
                 </li>
@@ -145,9 +148,9 @@ export default function ScholarshipPage() {
       </header>
 
       {/* Mobile jump tabs */}
-      <nav aria-label="On this page" className="scrollbar-none sticky top-14 z-20 -mx-4 mt-4 flex gap-1 overflow-x-auto border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur lg:hidden">
+      <nav ref={strip} aria-label="On this page" className="scrollbar-none sticky top-14 z-20 -mx-4 mt-4 flex gap-1 overflow-x-auto border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur lg:hidden">
         {(m ? [["assessment", "Assessment"], ...SECTIONS] : SECTIONS).map(([k, l]) => (
-          <a key={k} href={`#${k}`} onClick={(e) => { e.preventDefault(); jump(k); }} className={`shrink-0 rounded-md px-3 py-1.5 text-[13px] font-medium ${spy === k ? "bg-wash text-ink" : "text-ink-2 hover:bg-wash"}`}>{l}</a>
+          <a key={k} href={`#${k}`} onClick={(e) => { e.preventDefault(); jump(k); }} aria-current={spy === k ? "location" : undefined} className={`shrink-0 rounded-md px-3 py-1.5 pointer-coarse:py-2.5 text-[13px] font-medium ${spy === k ? "bg-wash text-ink" : "text-ink-2 hover:bg-wash"}`}>{l}</a>
         ))}
       </nav>
 
@@ -298,7 +301,7 @@ export default function ScholarshipPage() {
       )}
 
       {/* Mobile sticky action bar, above the bottom tabs */}
-      <div className="fixed inset-x-0 bottom-16 z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-(--tabbar) z-30 flex items-center gap-2 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="flex-1 [&>*]:w-full">{track}</div>
         <SaveButton id={s.id} saved={s.saved} onChange={(v) => setData({ ...s, saved: v })} className="size-12" />
         <Link href={`/assistant?q=${encodeURIComponent(ask)}`} aria-label="Ask AI about this" className="pressable grid size-12 place-items-center rounded-md border border-line-2"><Bot className="size-5" /></Link>
@@ -319,7 +322,7 @@ function Missing({ children }: { children: React.ReactNode }) {
 function Evidence({ q }: { q: string }) {
   return (
     <details className="group col-span-full w-full text-[13px]">
-      <summary className="inline-flex cursor-pointer items-center gap-1 font-semibold text-brand-700 select-none hover:underline"><Quote className="size-3.5" />View source quote</summary>
+      <summary className="tap inline-flex cursor-pointer items-center gap-1 font-semibold text-brand-700 select-none hover:underline"><Quote className="size-3.5" />View source quote</summary>
       <blockquote className="mt-2 border-l-2 border-line-2 pl-3 text-ink-2 italic">&ldquo;{q}&rdquo;</blockquote>
     </details>
   );

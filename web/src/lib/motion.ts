@@ -17,4 +17,10 @@ if (lenis) {
   gsap.ticker.lagSmoothing(0);
 }
 
+/** Scrolls a sideways strip of tabs so its current one is in view. The strip must be positioned. */
+export function centerCurrent(strip: HTMLElement | null) {
+  const el = strip?.querySelector<HTMLElement>("[aria-current]");
+  if (strip && el) strip.scrollTo({ left: el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2, behavior: "smooth" });
+}
+
 export { gsap, ScrollTrigger, useGSAP };

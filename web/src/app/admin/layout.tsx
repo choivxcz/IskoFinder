@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { ArrowLeft, ClipboardCheck, CopyCheck, Gauge, Rss, ScrollText, Users } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { useAuth } from "@/lib/auth";
+import { centerCurrent } from "@/lib/motion";
 
 const NAV = [
   { href: "/admin", label: "Overview", icon: Gauge, admin: false },
@@ -25,6 +26,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     else if (ready && user && !staff) router.replace("/dashboard");
     else if (ready && staff && !user.twoFactor) router.replace("/two-factor");
   }, [ready, user, staff, path, router]);
+  const strip = useRef<HTMLElement>(null);
+  useEffect(() => centerCurrent(strip.current), [path, staff]);
   if (!staff || !user.twoFactor) return <div className="grid min-h-dvh place-items-center"><div className="size-8 animate-spin rounded-full border-2 border-line-2 border-t-ink" /></div>;
   const nav = NAV.filter((n) => !n.admin || user.role === "ADMIN");
   return (
@@ -33,13 +36,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <div className="flex h-14 items-center justify-between px-5 lg:h-16">
           <Logo href="/admin" light />
         </div>
-        <nav aria-label="Admin" className="flex gap-1 overflow-x-auto px-3 pb-3 scrollbar-none lg:flex-1 lg:flex-col lg:gap-0.5 lg:pt-4 lg:pb-0">
+        <nav ref={strip} aria-label="Admin" className="relative flex gap-1 overflow-x-auto px-3 pb-3 scrollbar-none lg:flex-1 lg:flex-col lg:gap-0.5 lg:pt-4 lg:pb-0">
           <p className="eyebrow mb-1.5 hidden px-2.5 text-canvas/45 lg:block">Staff console</p>
           {nav.map((n) => {
             const active = n.href === "/admin" ? path === n.href : path.startsWith(n.href);
             return (
               <Link key={n.href} href={n.href} aria-current={active ? "page" : undefined}
-                className={`flex h-9 shrink-0 items-center gap-3 rounded-md px-2.5 text-[13.5px] transition-colors ${active ? "bg-canvas/12 font-semibold text-canvas" : "text-canvas/70 hover:bg-canvas/6 hover:text-canvas"}`}>
+                className={`flex h-9 pointer-coarse:h-11 shrink-0 items-center gap-3 rounded-md px-2.5 text-[13.5px] transition-colors ${active ? "bg-canvas/12 font-semibold text-canvas" : "text-canvas/70 hover:bg-canvas/6 hover:text-canvas"}`}>
                 <n.icon className="size-4" strokeWidth={1.8} />{n.label}
               </Link>
             );
@@ -48,10 +51,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <p className="truncate px-2.5 text-[13px] font-semibold">{user.fullName}</p>
             <p className="truncate px-2.5 text-[12px] text-canvas/55">{user.role === "ADMIN" ? "Administrator" : "Verifier"}</p>
           </div>
-          <Link href="/dashboard" className="flex h-9 shrink-0 items-center gap-2 rounded-md px-2.5 text-[13px] text-canvas/60 hover:text-canvas lg:mb-4"><ArrowLeft className="size-4" />Student app</Link>
+          <Link href="/dashboard" className="flex h-9 pointer-coarse:h-11 shrink-0 items-center gap-2 rounded-md px-2.5 text-[13px] text-canvas/60 hover:text-canvas lg:mb-4"><ArrowLeft className="size-4" />Student app</Link>
         </nav>
       </aside>
-      <main id="main" className="min-w-0 bg-canvas px-5 py-8 md:px-10 md:py-10">{children}</main>
+      <main id="main" className="min-w-0 bg-canvas px-4 py-6 sm:px-5 md:py-8 md:px-10 md:py-10">{children}</main>
     </div>
   );
 }

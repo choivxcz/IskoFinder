@@ -118,12 +118,12 @@ function AppRow({ a, open: initial, onChange, onDelete }: { a: Application; open
   return (
     <li>
       <div className="flex items-center gap-3 p-4 md:gap-5 md:px-5">
-        <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? "Collapse" : "Expand"} className="pressable grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-wash hover:text-ink">
+        <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label={open ? "Collapse" : "Expand"} className="pressable grid size-9 pointer-coarse:size-11 shrink-0 place-items-center rounded-md text-muted hover:bg-wash hover:text-ink">
           <ChevronDown className={`size-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
         </button>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[12.5px] text-muted">{s?.provider ?? "Provider not stated"}</p>
-          <Link href={`/scholarships/${a.scholarshipId}`} className="block truncate font-display text-[18px] leading-snug font-medium hover:text-brand-700">{s?.title ?? "Scholarship"}</Link>
+          <Link href={`/scholarships/${a.scholarshipId}`} className="line-clamp-2 font-display text-[18px] md:line-clamp-1 leading-snug font-medium hover:text-brand-700">{s?.title ?? "Scholarship"}</Link>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 md:hidden">
             {s && <StatusBadge status={s.status} />}
             <span className="font-mono text-[12px] text-muted">{ready}/{a.documents.length} docs</span>
@@ -175,7 +175,7 @@ function AppRow({ a, open: initial, onChange, onDelete }: { a: Application; open
               onBlur={() => notes !== (a.notes ?? "") && run("", "PATCH", { notes })} />
             <div className="mt-2 flex items-center justify-between">
               <p className="text-xs text-muted">Saved when you click away.</p>
-              <button onClick={remove} className="inline-flex items-center gap-1.5 rounded-sm px-2 py-1.5 text-[13px] font-semibold text-bad hover:bg-bad-bg"><Trash2 className="size-3.5" />Remove</button>
+              <button onClick={remove} className="inline-flex items-center gap-1.5 rounded-sm px-2 py-1.5 text-[13px] font-semibold text-bad hover:bg-bad-bg pointer-coarse:py-3"><Trash2 className="size-3.5" />Remove</button>
             </div>
           </div>
         </div>

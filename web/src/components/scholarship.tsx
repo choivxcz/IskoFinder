@@ -69,7 +69,7 @@ export function SaveButton({ id, saved, onChange, className = "" }: { id: number
   }
   return (
     <button onClick={toggle} aria-pressed={on} aria-label={on ? "Remove from saved" : "Save scholarship"}
-      className={`pressable grid size-10 place-items-center rounded-sm border transition-colors ${on ? "border-brand-200 bg-brand-50 text-brand-700" : "border-line bg-surface text-muted hover:border-line-2 hover:text-ink"} ${className}`}>
+      className={`pressable grid size-10 place-items-center rounded-sm border pointer-coarse:size-11 transition-colors ${on ? "border-brand-200 bg-brand-50 text-brand-700" : "border-line bg-surface text-muted hover:border-line-2 hover:text-ink"} ${className}`}>
       <Bookmark key={bump} className={`size-[18px] ${on ? "fill-current animate-pop" : ""}`} />
     </button>
   );
@@ -146,7 +146,7 @@ export function SourceLine({ s, link = false }: { s: Card; link?: boolean }) {
   </>;
   return link && host
     ? <a href={s.sourceUrl!} target="_blank" rel="noopener noreferrer nofollow" aria-label={`Open the source on ${host}`}
-        className={`${cls} ${tone} relative z-10 w-fit transition-colors hover:border-brand-500 hover:text-brand-700`}>{body}</a>
+        className={`${cls} ${tone} relative z-10 w-fit transition-colors hover:border-brand-500 pointer-coarse:py-2 hover:text-brand-700`}>{body}</a>
     : <span className={`${cls} ${tone} w-fit`}>{body}</span>;
 }
 
@@ -174,9 +174,9 @@ export function ScholarshipRow({ s }: { s: Card }) {
   const money = moneyOf(s);
   const where = (s.locations.slice(0, 2).join(", ") || "Location not stated") + (s.locations.length > 2 ? ` +${s.locations.length - 2}` : "");
   return (
-    <li className={`group relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-4 px-5 py-5 transition-colors hover:bg-wash/60 sm:grid-cols-[minmax(0,1fr)_240px_auto] sm:gap-x-8 ${closed ? "opacity-75" : ""}`}>
+    <li className={`group relative grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-4 px-4 py-5 transition-colors hover:bg-wash/60 sm:grid-cols-[minmax(0,1fr)_240px_auto] sm:gap-x-8 sm:px-5 ${closed ? "opacity-75" : ""}`}>
       <div className="min-w-0">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-x-2 gap-y-1 max-sm:flex-wrap">
           <span className="min-w-0 truncate text-[12.5px] font-medium text-ink-2">{s.provider ?? "Provider not disclosed"}</span>
           {trust(s)}
         </div>
@@ -188,7 +188,7 @@ export function ScholarshipRow({ s }: { s: Card }) {
           <MapPin className="size-3.5 shrink-0" />
           <span className="line-clamp-1">{where}{s.levels.length > 0 && ` · ${s.levels.map((l) => LEVEL[l] ?? l).join(", ")}`}</span>
         </p>
-        {money.length > 0 && <p className="mt-2 font-mono text-[12.5px] text-ink">{money.join(" · ")}</p>}
+        {money.length > 0 && <p className="mt-2 font-mono text-[12.5px] text-ink">{money.join("\u00a0· ")}</p>}
         <div><SourceLine s={s} link /></div>
       </div>
       <div className="col-span-2 row-start-2 flex flex-col gap-3 sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:pt-0.5">
@@ -240,7 +240,7 @@ export function ScholarshipCard({ s, onSavedChange }: { s: Card; onSavedChange?:
         <StatusBadge status={s.status} />
         <DeadlineChip s={s} />
       </div>
-      {money.length > 0 && <p className="mt-3 font-mono text-[12.5px] text-ink">{money.join(" · ")}</p>}
+      {money.length > 0 && <p className="mt-3 font-mono text-[12.5px] text-ink">{money.join("\u00a0· ")}</p>}
       <SourceLine s={s} />
       <div className="min-h-4 grow" aria-hidden />
       {m && (
@@ -309,7 +309,7 @@ export function EligibilityChecks({ checks }: { checks: CheckT[] }) {
               </div>
               <p className="mt-1 text-[14px] text-ink">{c.requirement}</p>
               <p className="mt-0.5 text-[13.5px] text-ink-2">{c.explanation}</p>
-              {c.outcome === "MISSING" && <Link href="/settings" className="mt-1.5 inline-flex items-center gap-1 text-[13px] font-semibold text-brand-700 hover:underline">Complete this in your profile <ArrowRight className="size-3.5" /></Link>}
+              {c.outcome === "MISSING" && <Link href="/settings" className="tap mt-1.5 inline-flex items-center gap-1 text-[13px] font-semibold text-brand-700 hover:underline">Complete this in your profile <ArrowRight className="size-3.5" /></Link>}
             </div>
           </li>
         );

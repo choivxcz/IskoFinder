@@ -65,14 +65,20 @@
 }
 
 @layer base {
-  html { -webkit-tap-highlight-color: transparent; }
+  html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  /* No double-tap wait on controls, and a long press doesn't select their label. */
+  a, button, label, select, summary { touch-action: manipulation; }
+  button, summary { user-select: none; -webkit-user-select: none; }
   body {
     background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); /* landscape notch */
+    --tabbar: calc(64px + env(safe-area-inset-bottom));
   }
+  @media (width >= 64rem) { body { --tabbar: 0px; } }
   h1, h2, .font-display { font-family: var(--font-display); font-weight: 500 !important; letter-spacing: -0.018em; text-wrap: balance; }
   h3 { letter-spacing: -0.01em; }
   p { text-wrap: pretty; }
@@ -91,7 +97,7 @@
     .lift:hover { box-shadow: var(--shadow-lift); border-color: var(--color-line-2); }
   }
   .draw-underline { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 260ms var(--ease-out-quint); }
-  .draw-underline:hover { background-size: 100% 1px; }
+  @media (hover: hover) and (pointer: fine) { .draw-underline:hover { background-size: 100% 1px; } }
   .skeleton { background: linear-gradient(90deg, #e9ece4 0%, #f3f5ef 50%, #e9ece4 100%) 0 0 / 200% 100%; animation: shimmer 1.4s linear infinite; }
   /* Underline that draws in from the left on hover. */
   .link-draw { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 220ms var(--ease-out); }
@@ -108,7 +114,13 @@
   .dropcap::first-letter { font-family: var(--font-display); float: left; font-size: 3.6em; line-height: 0.85; padding: 0.06em 0.1em 0 0; }
   .italic-serif { font-family: var(--font-display); font-style: italic; font-weight: 400; }
   .lift-card { transition: border-color 180ms ease-out, box-shadow 180ms ease-out; }
-  .lift-card:hover { border-color: var(--color-line-2); box-shadow: var(--shadow-lift); }
+  @media (hover: hover) and (pointer: fine) { .lift-card:hover { border-color: var(--color-line-2); box-shadow: var(--shadow-lift); } }
+  /* Small text controls keep their look; on touch screens the area that answers a finger grows around them. */
+  @media (pointer: coarse) {
+    .tap { position: relative; }
+    .tap::after { content: ""; position: absolute; inset: -12px -8px; }
+  }
+  .select-arrow { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23666c65' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
   .hairline { border-color: var(--color-line); }
   .scrollbar-none { scrollbar-width: none; }
   .scrollbar-none::-webkit-scrollbar { display: none; }
@@ -123,6 +135,31 @@
 .animate-rise { animation: rise 420ms var(--ease-out-quint) both; }
 .animate-pop { animation: pop 380ms var(--ease-out-quint); }
 .live-dot { animation: pulse-dot 2.4s ease-in-out infinite; }
+
+/* Staff tables read as stacked records on a phone: the name on top, the rest two to a row under their data-label.
+   Unlayered, so it beats the cells' padding utilities. */
+@media (width < 48rem) {
+  .stack-table, .stack-table tbody { display: block; }
+  .stack-table thead { display: none; }
+  .stack-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 16px; padding: 14px 16px; }
+  .stack-table td { grid-column: 1 / -1; min-width: 0; padding: 0; overflow-wrap: anywhere; }
+  .stack-table td[data-label] { grid-column: auto; }
+  .stack-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; font: 400 12px var(--font-sans); color: var(--color-muted); }
+}
+/* Unlayered on purpose, so it beats the text-size utilities: iPhones zoom the page into any field under 16px. */
+@media (pointer: coarse) {
+  input, select, textarea { font-size: 16px; }
+  /* While the keyboard is up the tab bar would sit on top of it and cover the field. */
+  @media (width < 64rem) {
+    body:has(:is(input:not([type=checkbox], [type=radio]), textarea):focus) { --tabbar: 0px; }
+    body:has(:is(input:not([type=checkbox], [type=radio]), textarea):focus) .tabbar { display: none; }
+  }
+}
+/* iOS gives date fields their own width and centres the text. */
+@supports (-webkit-touch-callout: none) {
+  input[type=date] { appearance: none; min-width: 0; }
+  input[type=date]::-webkit-date-and-time-value { text-align: left; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

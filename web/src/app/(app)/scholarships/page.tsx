@@ -61,6 +61,13 @@ function Discover() {
     return () => window.removeEventListener("keydown", on);
   }, []);
 
+  // The page behind the filter sheet stays put.
+  useEffect(() => {
+    if (!panel) return;
+    document.documentElement.style.overflow = "hidden";
+    return () => { document.documentElement.style.overflow = ""; };
+  }, [panel]);
+
   const filters = (
     <div className="space-y-6">
       {user && <Facet title="Eligibility fit">
@@ -80,7 +87,7 @@ function Discover() {
         <Check on={sp.get("no_fee") === "true"} onChange={() => update({ no_fee: sp.get("no_fee") ? null : "true" })}>No application fee</Check>
         {Object.entries(BENEFIT).filter(([k]) => k !== "OTHER").map(([k, l]) => <Check key={k} on={sp.getAll("benefit").includes(k)} onChange={() => multi("benefit", k)}>{l}</Check>)}
       </Facet>
-      {active > 0 && <button onClick={() => update(Object.fromEntries([...sp.keys()].filter((k) => k !== "q" && k !== "sort").map((k) => [k, null])))} className="text-[13.5px] font-semibold text-brand-700 hover:underline">Clear all filters</button>}
+      {active > 0 && <button onClick={() => update(Object.fromEntries([...sp.keys()].filter((k) => k !== "q" && k !== "sort").map((k) => [k, null])))} className="tap text-[13.5px] font-semibold text-brand-700 hover:underline">Clear all filters</button>}
     </div>
   );
 
@@ -112,7 +119,7 @@ function Discover() {
       )}
 
       <div className="scrollbar-none -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 lg:hidden">
-        <button onClick={() => setPanel(true)} className="pressable inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line-2 bg-surface px-3.5 text-[13px] font-semibold"><SlidersHorizontal className="size-3.5" />Filters{active > 0 && ` (${active})`}</button>
+        <button onClick={() => setPanel(true)} className="pressable inline-flex h-9 pointer-coarse:h-11 shrink-0 items-center gap-1.5 rounded-full border border-line-2 bg-surface px-3.5 text-[13px] font-semibold"><SlidersHorizontal className="size-3.5" />Filters{active > 0 && ` (${active})`}</button>
         {quick.map(([l, on, fn]) => <Chip key={l} on={on} onClick={fn}>{l}</Chip>)}
       </div>
 
@@ -121,13 +128,13 @@ function Discover() {
           <div className="sticky top-6 max-h-[calc(100dvh-3rem)] overflow-y-auto pr-1 pb-6" data-lenis-prevent>{filters}</div>
         </aside>
 
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-col">
           <Lens items={data?.items} signedIn={!!user} />
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-[14px] text-ink-2" aria-live="polite">{data ? <><span className="font-mono font-medium text-ink">{data.total}</span> {data.total === 1 ? "scholarship" : "scholarships"}{sp.get("q") && <> for &ldquo;{sp.get("q")}&rdquo;</>}</> : "Loading…"}</p>
             <label className="flex items-center gap-2 text-[13px] text-muted">Sort
               <select value={sp.get("sort") ?? "relevance"} onChange={(e) => update({ sort: e.target.value })}
-                className="h-9 rounded-sm border border-line bg-surface px-2.5 text-[13.5px] text-ink focus:border-brand-700 focus:outline-none">
+                className="h-9 pointer-coarse:h-11 rounded-sm border border-line bg-surface px-2.5 text-[13.5px] text-ink focus:border-brand-700 focus:outline-none">
                 {SORTS.filter(([v]) => v !== "match" || user).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
             </label>
@@ -158,14 +165,13 @@ function Discover() {
       {panel && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal aria-label="Filters">
           <div className="absolute inset-0 animate-[fade_.2s] bg-ink/40" onClick={() => setPanel(false)} />
-          <div className="animate-rise absolute inset-x-0 bottom-0 max-h-[85dvh] overflow-y-auto rounded-t-2xl bg-canvas p-5 pb-[calc(env(safe-area-inset-bottom)+20px)]" data-lenis-prevent>
-            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-line-2" aria-hidden />
-            <div className="mb-5 flex items-center justify-between">
+          <div className="animate-rise absolute inset-x-0 bottom-0 flex max-h-[88dvh] flex-col rounded-t-2xl bg-canvas">
+            <div className="flex items-center justify-between border-b border-line py-2 pr-3 pl-5">
               <h2 className="text-[22px] leading-none">Filters</h2>
-              <button onClick={() => setPanel(false)} aria-label="Close filters" className="pressable grid size-11 place-items-center rounded-sm hover:bg-wash"><X className="size-5" /></button>
+              <button autoFocus onClick={() => setPanel(false)} aria-label="Close filters" className="pressable grid size-11 place-items-center rounded-sm hover:bg-wash"><X className="size-5" /></button>
             </div>
-            {filters}
-            <Button className="mt-8 w-full" size="lg" onClick={() => setPanel(false)}>Show {data?.total ?? ""} results</Button>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5" data-lenis-prevent>{filters}</div>
+            <div className="border-t border-line px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)]"><Button className="w-full" size="lg" onClick={() => setPanel(false)}>Show {data?.total ?? ""} results</Button></div>
           </div>
         </div>
       )}
@@ -205,27 +211,29 @@ function CommandBar({ regions, towns, signedIn, update }: { regions: Region[]; t
   return (
     <form role="search" onSubmit={submit}>
       <div className="flex flex-col overflow-hidden rounded-xl border border-line-2 bg-surface shadow-[var(--shadow-card)] focus-within:border-brand-700 focus-within:ring-4 focus-within:ring-brand-50 md:h-[52px] md:flex-row md:items-stretch">
-        <label className="flex h-[52px] shrink-0 items-center md:flex-1 gap-2.5 px-4 md:h-auto">
+        <label className="flex h-[52px] shrink-0 items-center gap-2.5 px-4 md:h-auto md:min-w-0 md:flex-1 md:shrink">
           <Search className="size-[18px] shrink-0 text-muted" aria-hidden /><span className="sr-only">Keyword</span>
-          <input id="cmd-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Course, provider, or grant…" className={`${field} flex-1`} />
+          <input id="cmd-q" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Course, provider, or grant…" className={`${field} flex-1`} />
           <kbd className="hidden rounded border border-line px-1.5 font-mono text-[11px] text-muted lg:block">/</kbd>
         </label>
-        <div className="grid grid-cols-3 border-t border-line md:flex md:border-t-0 md:border-l">
-          <label className="flex h-12 items-center border-r border-line px-3 md:h-auto md:w-40"><span className="sr-only">Region</span>
+        <div className="grid grid-cols-2 border-t border-line md:flex md:border-t-0 md:border-l">
+          <label className="flex h-12 items-center border-r border-line px-3 md:h-auto md:w-32 lg:w-40"><span className="sr-only">Region</span>
             <select value={region} onChange={(e) => { setRegion(e.target.value); setProvince(""); setTown(""); }} className={`${field} w-full`}>
               <option value="">Region</option>{regions.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
             </select>
           </label>
-          <label className="flex h-12 items-center border-r border-line px-3 md:h-auto md:w-40"><span className="sr-only">Province</span>
+          <label className="flex h-12 items-center border-line px-3 md:h-auto md:w-32 md:border-r lg:w-40"><span className="sr-only">Province</span>
             <select value={province} onChange={(e) => { setProvince(e.target.value); setTown(""); }} className={`${field} w-full`}>
               <option value="">Province</option>{provinces.map((p) => <option key={p}>{p}</option>)}
             </select>
           </label>
-          <label className="flex h-12 items-center gap-2 px-3 md:h-auto md:w-44"><MapPin className="size-4 shrink-0 text-muted" aria-hidden /><span className="sr-only">City or municipality</span>
+          <div className="col-span-2 flex border-t border-line md:contents">
+          <label className="flex min-w-0 flex-1 items-center gap-2 px-3 md:h-auto md:w-40 md:flex-none lg:w-44"><MapPin className="size-4 shrink-0 text-muted" aria-hidden /><span className="sr-only">City or municipality</span>
             <TownSelect key={province} towns={towns[province] ?? []} value={town} onChange={setTown} className={`${field} w-full disabled:opacity-60`} />
           </label>
+          <div className="p-1.5"><button className="pressable h-11 rounded-sm bg-brand-700 px-5 text-[14px] font-semibold text-canvas hover:bg-brand-900 md:h-full">Search</button></div>
+          </div>
         </div>
-        <div className="border-t border-line p-1.5 md:border-t-0"><button className="pressable h-11 w-full rounded-sm bg-brand-700 px-5 text-[14px] font-semibold text-canvas hover:bg-brand-900 md:h-full">Search</button></div>
       </div>
       {err && <p role="alert" className="mt-2 text-[13px] text-bad">{err}</p>}
     </form>
@@ -272,7 +280,7 @@ function GeoBanner({ onDone, signedIn }: { onDone: () => void; signedIn: boolean
           : !mun ? <>{st.town}&rsquo;s provincial government programs haven&rsquo;t been searched yet.</>
           : <>{st.town} hasn&rsquo;t been searched yet.</>}
       </p>
-      {(st.state === "new" || st.state === "queued") && !busy && signedIn && <button onClick={run} disabled={busy} className="shrink-0 text-left font-semibold underline underline-offset-2">Run live search for {st.town}</button>}
+      {(st.state === "new" || st.state === "queued") && !busy && signedIn && <button onClick={run} disabled={busy} className="tap shrink-0 text-left font-semibold underline underline-offset-2">Run live search for {st.town}</button>}
     </div>
   );
 }
@@ -345,7 +353,7 @@ function NameSearch({ q, signedIn, onDone, compact = false }: { q: string; signe
   const when = st?.lastSearchedAt ? new Date(st.lastSearchedAt).toLocaleDateString("en-PH", { month: "short", day: "numeric" }) : null;
   if (compact) {
     if (!st) return null;
-    const btn = "shrink-0 text-left font-semibold text-brand-700 underline-offset-2 hover:underline";
+    const btn = "tap shrink-0 text-left font-semibold text-brand-700 underline-offset-2 hover:underline";
     return (
       <div aria-live="polite" className="mt-4 flex flex-col gap-2 rounded-md border border-line bg-wash px-4 py-3 text-[13.5px] text-ink-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="flex items-center gap-2.5">
@@ -385,8 +393,8 @@ function NameSearch({ q, signedIn, onDone, compact = false }: { q: string; signe
 /** Profile lens: one strip of insight computed from the results on screen, never invented. Hidden when there is nothing to say. */
 function Lens({ items, signedIn }: { items?: Card[]; signedIn: boolean }) {
   if (!items) return null;
-  const strip = "mb-4 flex flex-col gap-2 rounded-md border border-line bg-wash px-4 py-3 text-[13.5px] text-ink-2 md:flex-row md:items-center md:gap-5";
-  const link = "inline-flex shrink-0 items-center gap-1 font-semibold text-brand-700 hover:underline";
+  const strip = "mb-4 max-md:order-last max-md:mt-4 max-md:mb-0 flex flex-col gap-2 rounded-md border border-line bg-wash px-4 py-3 text-[13.5px] text-ink-2 md:flex-row md:items-center md:gap-5";
+  const link = "tap inline-flex shrink-0 items-center gap-1 font-semibold text-brand-700 hover:underline";
   if (!signedIn) {
     return (
       <div className={strip}>
@@ -408,7 +416,7 @@ function Lens({ items, signedIn }: { items?: Card[]; signedIn: boolean }) {
         <span><span className="font-mono font-medium text-ink">{fit}</span> of {items.length} on this page fit your profile.
           {top && <> Add your <strong className="font-semibold text-ink">{top[0].toLowerCase()}</strong> to check {top[1]} more.</>}</span>
       </p>
-      <div className="flex gap-4 pl-6 md:pl-0">
+      <div className="flex gap-5 pl-6 md:pl-0">
         {top && <Link href="/settings" className={link}>Update profile</Link>}
         <Link href={`/assistant?q=${encodeURIComponent(ask)}`} className={link}><Bot className="size-4" />Ask about these</Link>
       </div>
@@ -438,8 +446,8 @@ function Facet({ title, children }: { title: string; children: React.ReactNode }
 
 function Check({ on, onChange, children }: { on: boolean; onChange: () => void; children: React.ReactNode }) {
   return (
-    <label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-sm px-1 text-[13.5px] text-ink-2 hover:text-ink">
-      <input type="checkbox" checked={on} onChange={onChange} className="size-4 rounded accent-brand-700" />{children}
+    <label className="flex min-h-9 cursor-pointer items-center gap-2.5 rounded-sm px-1 pointer-coarse:min-h-11 pointer-coarse:text-[15px] text-[13.5px] text-ink-2 hover:text-ink">
+      <input type="checkbox" checked={on} onChange={onChange} className="size-4 rounded accent-brand-700 pointer-coarse:size-5" />{children}
     </label>
   );
 }
@@ -449,7 +457,7 @@ function Seg({ options, value, onChange }: { options: string[][]; value: string;
     <div role="radiogroup" className="grid grid-cols-2 rounded-sm border border-line bg-surface p-0.5">
       {options.map(([v, l]) => (
         <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-          className={`h-9 rounded-[6px] text-[12.5px] font-semibold transition-colors ${value === v ? "bg-brand-700 text-canvas" : "text-ink-2 hover:text-ink"}`}>{l}</button>
+          className={`h-9 pointer-coarse:h-11 rounded-[6px] text-[12.5px] font-semibold transition-colors ${value === v ? "bg-brand-700 text-canvas" : "text-ink-2 hover:text-ink"}`}>{l}</button>
       ))}
     </div>
   );
@@ -458,7 +466,7 @@ function Seg({ options, value, onChange }: { options: string[][]; value: string;
 function Chip({ on, onClick, children, small }: { on: boolean; onClick: () => void; children: React.ReactNode; small?: boolean }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className={`pressable ${small ? "h-8 px-3 text-[12.5px]" : "h-9 px-3.5 text-[13px]"} shrink-0 rounded-full border font-medium whitespace-nowrap transition-colors ${on ? "border-brand-700 bg-brand-700 text-canvas" : "border-line-2 bg-surface text-ink-2 hover:text-ink"}`}>
+      className={`pressable ${small ? "h-8 px-3 text-[12.5px] pointer-coarse:h-10" : "h-9 px-3.5 text-[13px] pointer-coarse:h-11"} shrink-0 rounded-full border font-medium whitespace-nowrap transition-colors ${on ? "border-brand-700 bg-brand-700 text-canvas" : "border-line-2 bg-surface text-ink-2 hover:text-ink"}`}>
       {children}
     </button>
   );

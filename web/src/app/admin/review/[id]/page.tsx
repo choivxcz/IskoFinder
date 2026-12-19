@@ -65,8 +65,8 @@ export default function ReviewRecord() {
   return (
     <>
       <div className="mb-5 flex items-center justify-between gap-3">
-        <Link href="/admin/review" className="link-draw inline-flex items-center gap-1.5 text-sm font-semibold text-ink-2"><ArrowLeft className="size-4" />Review queue</Link>
-        {next && <Link href={`/admin/review/${next.id}`} className="link-draw inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700">Next pending<ArrowRight className="size-4" /></Link>}
+        <Link href="/admin/review" className="tap link-draw inline-flex items-center gap-1.5 text-sm font-semibold text-ink-2"><ArrowLeft className="size-4" />Review queue</Link>
+        {next && <Link href={`/admin/review/${next.id}`} className="tap link-draw inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700">Next pending<ArrowRight className="size-4" /></Link>}
       </div>
       <header className="mb-6 flex flex-col gap-4 border-b border-line pb-6 xl:flex-row xl:items-start xl:justify-between">
         <div className="min-w-0">
@@ -112,7 +112,7 @@ export default function ReviewRecord() {
             <div className="flex flex-wrap gap-x-4 gap-y-1 border-b border-line px-5 py-2.5 font-mono text-[11.5px] text-muted">
               <span>{a.source}</span><span>{timeAgo(a.fetchedAt)}</span>{a.extraction && <span>{a.extraction.method}{a.extraction.model ? ` · ${a.extraction.model}` : ""}</span>}
               <span><span className="text-brand-700">{marked.found.size}</span> of {evs.filter((e) => e.ev).length} quotes found</span>
-              {a.url && <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" className="font-semibold text-brand-700 underline">Open source URL</a>}
+              {a.url && <a href={a.url} target="_blank" rel="noopener noreferrer nofollow" className="tap font-semibold text-brand-700 underline">Open source URL</a>}
             </div>
             <pre className="min-h-0 flex-1 overflow-auto px-5 py-4 font-sans text-[14px] leading-[1.7] whitespace-pre-wrap text-ink-2" data-lenis-prevent>{marked.nodes}</pre>
           </> : <p className="p-5 text-sm text-muted">No stored announcement for this record.</p>}

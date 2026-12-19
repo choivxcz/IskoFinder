@@ -25,7 +25,6 @@ const TYPES: Record<string, { label: string; color: string }> = {
   course: { label: "Course", color: "#9c5a3c" },
   level: { label: "Level", color: "#737c73" },
 };
-const W = 1000, H = 680;
 const radius = (n: N) => n.type === "student" ? 16 : n.type === "scholarship" ? 7 + Math.min(n.degree, 8) * 0.6 : 5 + Math.min(n.degree, 12) * 0.5;
 const end = (x: string | N) => (typeof x === "string" ? x : x.id);
 
@@ -46,9 +45,15 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
   const [hover, setHover] = useState<string | null>(null);
   const [picked, setPicked] = useState<N | null>(null);
   const [insight, setInsight] = useState<number | null>(null);
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const [hidden, setHidden] = useState<Set<string>>(() => new Set(matchMedia("(max-width: 639px)").matches ? ["course"] : []));
   const [view, setView] = useState({ x: 0, y: 0, k: 1 });
   const svg = useRef<SVGSVGElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  // Only ever rendered in the browser (it waits for data). A phone gets an upright canvas, so dots and labels stay readable.
+  const [phone] = useState(() => matchMedia("(max-width: 639px)").matches);
+  const W = phone ? 600 : 1000, H = phone ? 800 : 680;
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; x: number; y: number; v: typeof view } | null>(null);
   const drag = useRef<{ node?: N; pan?: { x: number; y: number; vx: number; vy: number } } | null>(null);
 
   const { nodes, edges, sim } = useMemo(() => {
@@ -58,22 +63,25 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
     if (me) { me.fx = W / 2; me.fy = H / 2; }
     const sim = forceSimulation(nodes)
       .force("link", forceLink<N, E>(edges).id((d) => d.id).distance((e) => (e.type === "MATCHES" ? 120 : 60)).strength(0.5))
-      .force("charge", forceManyBody().strength(-220))
+      .force("charge", forceManyBody().strength(phone ? -90 : -220))
       .force("center", forceCenter(W / 2, H / 2))
       .force("collide", forceCollide<N>().radius((n) => radius(n) + 10))
       .force("x", forceX(W / 2).strength(0.035))
       .force("y", forceY(H / 2).strength(0.05))
-      .on("tick", () => { for (const n of nodes) { n.x = Math.max(40, Math.min(W - 40, n.x!)); n.y = Math.max(70, Math.min(H - 30, n.y!)); } })
+      .on("tick", () => { for (const n of nodes) { n.x = Math.max(40, Math.min(W - 40, n.x!)); n.y = Math.max(phone ? 24 : 70, Math.min(H - 30, n.y!)); } })
       .stop();
     if (typeof window !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches) sim.tick(300);
     return { nodes, edges, sim };
-  }, [g]);
+  }, [g, W, H, phone]);
 
   useEffect(() => {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     sim.on("tick.render", () => tick((t) => t + 1)).alpha(1).restart();
     return () => { sim.stop(); };
   }, [sim]);
+
+  // On a phone the details open below the canvas; bring them into view.
+  useEffect(() => { if (picked && phone) panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [picked, phone]);
 
   const neighbors = useMemo(() => {
     const m = new Map<string, Set<string>>();
@@ -114,17 +122,37 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
     e.stopPropagation();
     (e.target as Element).setPointerCapture(e.pointerId);
     const p = pt(e);
+    touches.current.set(e.pointerId, p);
+    if (touches.current.size === 2) {
+      release();
+      const [a, b] = [...touches.current.values()];
+      pinch.current = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, v: view };
+      return;
+    }
     drag.current = node ? { node } : { pan: { x: p.x, y: p.y, vx: view.x, vy: view.y } };
     if (node) sim.alphaTarget(0.25).restart();
   }
   function move(e: React.PointerEvent) {
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, pt(e));
+    const z = pinch.current;
+    if (z && touches.current.size === 2) {
+      const [a, b] = [...touches.current.values()];
+      const k = Math.min(4, Math.max(0.4, (z.v.k * Math.hypot(a.x - b.x, a.y - b.y)) / z.d));
+      setView({ k, x: (a.x + b.x) / 2 - ((z.x - z.v.x) / z.v.k) * k, y: (a.y + b.y) / 2 - ((z.y - z.v.y) / z.v.k) * k });
+      return;
+    }
     const d = drag.current;
     if (!d) return;
     const p = pt(e);
     if (d.node) { const w = toWorld(p); d.node.fx = w.x; d.node.fy = w.y; tick((t) => t + 1); }
     else if (d.pan) setView((v) => ({ ...v, x: d.pan!.vx + p.x - d.pan!.x, y: d.pan!.vy + p.y - d.pan!.y }));
   }
-  function up() {
+  function up(e: React.PointerEvent) {
+    touches.current.delete(e.pointerId);
+    pinch.current = null;
+    release();
+  }
+  function release() {
     const d = drag.current;
     if (d?.node && d.node.type !== "student") { d.node.fx = null; d.node.fy = null; }
     sim.alphaTarget(0);
@@ -150,21 +178,21 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
       <div className="relative overflow-hidden rounded-xl border border-line bg-surface">
-        <div className="absolute top-3 left-3 z-10 flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5 p-3 sm:absolute sm:top-0 sm:left-0 sm:z-10">
           {Object.entries(TYPES).filter(([t]) => counts[t]).map(([t, v]) => (
             <button key={t} aria-pressed={!hidden.has(t)} onClick={() => setHidden((h) => { const n = new Set(h); if (!n.delete(t)) n.add(t); return n; })}
-              className={`pressable inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-surface/95 px-2.5 text-xs font-semibold backdrop-blur transition-opacity ${hidden.has(t) ? "opacity-45 line-through" : ""}`}>
+              className={`pressable inline-flex h-8 pointer-coarse:h-10 items-center gap-1.5 rounded-md border border-line bg-surface/95 px-2.5 text-xs font-semibold backdrop-blur transition-opacity ${hidden.has(t) ? "opacity-45 line-through" : ""}`}>
               <span className="size-2.5 rounded-full" style={{ background: v.color }} />{v.label}<span className="tnum text-muted">{counts[t]}</span>
             </button>
           ))}
         </div>
-        <div className="absolute right-3 bottom-3 z-10 flex flex-col overflow-hidden rounded-md border border-line bg-surface">
-          <button onClick={() => zoom(1.25)} aria-label="Zoom in" className="grid size-9 place-items-center text-ink-2 hover:bg-wash hover:text-ink"><Plus className="size-4" /></button>
-          <button onClick={() => zoom(0.8)} aria-label="Zoom out" className="grid size-9 place-items-center border-y border-line text-ink-2 hover:bg-wash hover:text-ink"><Minus className="size-4" /></button>
-          <button onClick={() => setView({ x: 0, y: 0, k: 1 })} aria-label="Reset view" className="grid size-9 place-items-center text-ink-2 hover:bg-wash hover:text-ink"><Maximize2 className="size-4" /></button>
+        <div className="absolute right-3 bottom-14 sm:bottom-3 z-10 flex flex-col overflow-hidden rounded-md border border-line bg-surface">
+          <button onClick={() => zoom(1.25)} aria-label="Zoom in" className="grid size-9 pointer-coarse:size-11 place-items-center text-ink-2 hover:bg-wash hover:text-ink"><Plus className="size-4" /></button>
+          <button onClick={() => zoom(0.8)} aria-label="Zoom out" className="grid size-9 pointer-coarse:size-11 place-items-center border-y border-line text-ink-2 hover:bg-wash hover:text-ink"><Minus className="size-4" /></button>
+          <button onClick={() => setView({ x: 0, y: 0, k: 1 })} aria-label="Reset view" className="grid size-9 pointer-coarse:size-11 place-items-center text-ink-2 hover:bg-wash hover:text-ink"><Maximize2 className="size-4" /></button>
         </div>
-        <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="block h-[min(70dvh,680px)] w-full cursor-grab touch-none select-none active:cursor-grabbing" data-lenis-prevent
-          role="img" aria-label={`Graph of ${nodes.length} connected items`} onWheel={onWheel} onPointerDown={(e) => down(e)} onPointerMove={move} onPointerUp={up} onPointerLeave={up}
+        <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="block w-full cursor-grab touch-pan-y max-sm:aspect-[3/4] sm:h-[min(70dvh,680px)] select-none active:cursor-grabbing" data-lenis-prevent
+          role="img" aria-label={`Graph of ${nodes.length} connected items`} onWheel={onWheel} onPointerDown={(e) => down(e)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
           onClick={() => { setPicked(null); setInsight(null); }}>
           <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
             {edges.map((e, i) => {
@@ -183,28 +211,29 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
                   className="cursor-pointer" onPointerDown={(e) => down(e, n)} onPointerEnter={() => setHover(n.id)} onPointerLeave={() => setHover(null)}
                   onClick={(e) => { e.stopPropagation(); setInsight(null); setPicked(n); }}>
                   {n.type === "student" && <circle r={r + 7} fill="#202923" opacity={0.12} className="live-dot" />}
+                  {phone && <circle r={r + 12} fill="transparent" />}
                   <circle r={r} fill={TYPES[n.type]?.color ?? "#a3aba3"} stroke="#fff" strokeWidth={2} />
-                  {showLabel && <text y={r + 13} textAnchor="middle" className="pointer-events-none fill-ink text-[11px] font-semibold" style={{ paintOrder: "stroke", stroke: "#fff", strokeWidth: 3 }}>
+                  {showLabel && <text y={r + (phone ? 19 : 13)} textAnchor={phone && n.x! < 130 ? "start" : phone && n.x! > W - 130 ? "end" : "middle"} className="pointer-events-none fill-ink font-semibold" style={{ fontSize: phone ? 18 : 11, paintOrder: "stroke", stroke: "#fff", strokeWidth: 3 }}>
                     {n.label.length > 26 ? n.label.slice(0, 25) + "…" : n.label}</text>}
                 </g>
               );
             })}
           </g>
         </svg>
-        <p className="border-t border-line px-4 py-2.5 text-xs text-muted">Drag to move, scroll to zoom, click a dot to see its connections.</p>
+        <p className="border-t border-line px-4 py-2.5 text-xs text-muted"><span className="pointer-coarse:hidden">Drag to move, scroll to zoom, click a dot to see its connections.</span><span className="hidden pointer-coarse:inline">Pinch to zoom, use two fingers to move, tap a dot to see its connections.</span></p>
       </div>
 
       <aside className="space-y-6">
         <form role="search" onSubmit={(e) => { e.preventDefault(); const q = new FormData(e.currentTarget).get("q") as string; const box = e.currentTarget.querySelector("input")!; if (q && !find(q)) { box.setCustomValidity("No node with that name"); box.reportValidity(); } }} className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
-          <input name="q" aria-label="Find a node" placeholder="Find a scholarship, place or course" onInput={(e) => e.currentTarget.setCustomValidity("")}
-            className="h-10 w-full rounded-md border border-line bg-surface pr-3 pl-9 text-[14px] placeholder:text-muted focus:border-brand-700 focus:ring-4 focus:ring-brand-50 focus:outline-none" />
+          <input name="q" enterKeyHint="search" aria-label="Find a node" placeholder="Find a scholarship, place or course" onInput={(e) => e.currentTarget.setCustomValidity("")}
+            className="h-10 pointer-coarse:h-11 w-full rounded-md border border-line bg-surface pr-3 pl-9 text-[14px] placeholder:text-muted focus:border-brand-700 focus:ring-4 focus:ring-brand-50 focus:outline-none" />
         </form>
         {picked ? (
-          <div className="animate-rise rounded-xl border border-line bg-surface p-5">
+          <div ref={panel} className="animate-rise scroll-mb-20 rounded-xl border border-line bg-surface p-5">
             <div className="flex items-start justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted"><span className="size-2.5 rounded-full" style={{ background: TYPES[picked.type]?.color }} />{TYPES[picked.type]?.label}</span>
-              <button onClick={() => setPicked(null)} aria-label="Close" className="pressable -m-1 grid size-8 place-items-center rounded-lg hover:bg-wash"><X className="size-4" /></button>
+              <button onClick={() => setPicked(null)} aria-label="Close" className="pressable -m-1 grid size-8 pointer-coarse:size-11 place-items-center rounded-lg hover:bg-wash"><X className="size-4" /></button>
             </div>
             <p className="mt-1.5 text-lg font-semibold">{picked.label}</p>
             {picked.status && <div className="mt-2"><StatusBadge status={picked.status} /></div>}
@@ -212,7 +241,7 @@ function Graph({ g, signedIn }: { g: G; signedIn: boolean }) {
             {links.length > 0 && (
               <ul className="mt-3 max-h-56 divide-y divide-line overflow-y-auto border-y border-line" data-lenis-prevent>
                 {links.slice(0, 30).map(([n, rel], i) => (
-                  <li key={i}><button onClick={() => find(n.label)} className="flex w-full items-center justify-between gap-3 py-2 text-left text-[13px] hover:text-brand-700">
+                  <li key={i}><button onClick={() => find(n.label)} className="flex w-full items-center justify-between gap-3 py-2 text-left text-[13px] pointer-coarse:py-3 hover:text-brand-700">
                     <span className="flex min-w-0 items-center gap-2"><span className="size-2 shrink-0 rounded-full" style={{ background: TYPES[n.type]?.color }} /><span className="truncate">{n.label}</span></span>
                     <span className="shrink-0 font-mono text-[10.5px] text-muted">{rel.toLowerCase().replace(/_/g, " ")}</span>
                   </button></li>

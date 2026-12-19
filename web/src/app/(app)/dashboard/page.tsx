@@ -88,7 +88,7 @@ export default function Dashboard() {
               <li key={i} className="flex flex-col gap-2 py-3.5 sm:flex-row sm:items-center sm:gap-4">
                 <span className={`grid size-6 shrink-0 place-items-center rounded-full font-mono text-[11px] ${s.tone === "warn" ? "bg-warn-bg text-warn" : "bg-brand-50 text-brand-700"}`}>{i + 1}</span>
                 <p className="min-w-0 flex-1 text-[14.5px] text-ink">{s.text}</p>
-                <Link href={s.href} className="link-draw inline-flex shrink-0 items-center gap-1 self-start text-[13.5px] font-semibold text-brand-700 sm:self-auto">{s.cta}<ArrowRight className="size-3.5" /></Link>
+                <Link href={s.href} className="tap link-draw inline-flex shrink-0 items-center gap-1 self-start text-[13.5px] font-semibold text-brand-700 sm:self-auto">{s.cta}<ArrowRight className="size-3.5" /></Link>
               </li>
             ))}
           </ol>
@@ -100,7 +100,7 @@ export default function Dashboard() {
         <section data-in aria-labelledby="top" className="min-w-0">
           <div className="mb-3 flex items-end justify-between">
             <h2 id="top" className="text-[22px] leading-tight md:text-[26px]">{matches.length ? "Your strongest matches" : "Closest matches"}</h2>
-            <Link href="/scholarships?sort=match" className="text-[13.5px] font-semibold text-brand-700 hover:underline">See all</Link>
+            <Link href="/scholarships?sort=match" className="tap text-[13.5px] font-semibold text-brand-700 hover:underline">See all</Link>
           </div>
           {shown.length ? (
             <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
@@ -145,7 +145,7 @@ export default function Dashboard() {
                   return (
                     <li key={s.id} className="relative pl-4">
                       <span className={`absolute top-[18px] -left-[4.5px] size-2 rounded-full ${hot ? "bg-warn-fill" : "bg-line-2"}`} aria-hidden />
-                      <Link href={`/scholarships/${s.id}`} className="flex items-baseline gap-3 py-2.5">
+                      <Link href={`/scholarships/${s.id}`} className="flex items-baseline gap-3 py-2.5 pointer-coarse:py-3">
                         <span className={`w-14 shrink-0 font-mono text-[12px] ${hot ? "text-warn" : "text-ink-2"}`}>{s.closesOn ? new Date(s.closesOn + "T00:00:00").toLocaleDateString("en-PH", { month: "short", day: "2-digit" }) : "—"}</span>
                         <span className="truncate text-[13.5px] hover:underline">{s.title}</span>
                       </Link>
@@ -182,7 +182,7 @@ function Panel({ title, href, link, children }: { title: string; href: string; l
     <section data-in className="border-t border-ink pt-3">
       <div className="mb-1 flex items-baseline justify-between gap-3">
         <h2 className="text-[17px] leading-tight font-semibold font-sans">{title}</h2>
-        <Link href={href} className="link-draw text-[12.5px] font-semibold text-brand-700">{link}</Link>
+        <Link href={href} className="tap link-draw text-[12.5px] font-semibold text-brand-700">{link}</Link>
       </div>
       {children}
     </section>
@@ -208,7 +208,7 @@ function MatchRow({ s }: { s: Card }) {
       <div className="flex flex-col gap-2 sm:items-stretch">
         {m && <MatchMeta m={m} short />}
         <div className="mt-1 flex items-center gap-2">
-          <Link href={`/scholarships/${s.id}#eligibility`} className="pressable inline-flex h-10 flex-1 items-center justify-center gap-1 rounded-md border border-line bg-surface text-[13px] font-semibold hover:border-line-2 hover:bg-wash">Inspect rules<ArrowRight className="size-3.5" /></Link>
+          <Link href={`/scholarships/${s.id}#eligibility`} className="pressable inline-flex h-10 pointer-coarse:h-11 flex-1 items-center justify-center gap-1 rounded-md border border-line bg-surface text-[13px] font-semibold hover:border-line-2 hover:bg-wash">Inspect rules<ArrowRight className="size-3.5" /></Link>
           <SaveButton id={s.id} saved={s.saved} />
         </div>
       </div>

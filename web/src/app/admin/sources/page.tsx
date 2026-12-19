@@ -68,7 +68,7 @@ export default function SourcesPage() {
                 <div className="flex shrink-0 items-center gap-2">
                   {admin && <Button variant="ghost" size="sm" onClick={() => patch(s, { enabled: !s.enabled })}>{s.enabled ? "Pause" : "Enable"}</Button>}
                   {s.kind !== "MANUAL" && <Button variant="secondary" size="sm" disabled={!s.enabled} onClick={() => run(s)}><Play className="size-4" />Scan now</Button>}
-                  {admin && <button onClick={() => remove(s)} aria-label={`Delete ${s.name}`} className="pressable grid size-9 place-items-center rounded-md text-muted hover:bg-bad-bg hover:text-bad"><Trash2 className="size-4" /></button>}
+                  {admin && <button onClick={() => remove(s)} aria-label={`Delete ${s.name}`} className="pressable grid size-9 pointer-coarse:size-11 place-items-center rounded-md text-muted hover:bg-bad-bg hover:text-bad"><Trash2 className="size-4" /></button>}
                 </div>
               </li>
             );

@@ -47,14 +47,14 @@ function Notifications({ up = false }: { up?: boolean }) {
   return (
     <div ref={ref} className="relative">
       <button onClick={toggle} aria-expanded={open} aria-label={`Notifications${data?.unread ? `, ${data.unread} unread` : ""}`}
-        className="pressable relative grid size-10 place-items-center rounded-md text-ink-2 hover:bg-wash hover:text-ink">
+        className="pressable relative grid size-10 place-items-center rounded-md text-ink-2 hover:bg-wash hover:text-ink pointer-coarse:size-11">
         <Bell className="size-5" />
         {!!data?.unread && <span className="tnum absolute top-1.5 right-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-brand-700 px-1 font-mono text-[9.5px] text-canvas">{data.unread}</span>}
       </button>
       {open && (
-        <div className={`animate-rise absolute z-50 w-[min(380px,calc(100vw-24px))] overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--shadow-pop)] ${up ? "bottom-full left-0 mb-2" : "right-0 mt-2"}`}>
+        <div className={`animate-rise absolute z-50 overflow-hidden max-lg:fixed max-lg:inset-x-3 max-lg:top-[60px] max-lg:mt-0 sm:max-lg:left-auto sm:max-lg:w-[380px] lg:w-[380px] rounded-xl border border-line bg-surface shadow-[var(--shadow-pop)] ${up ? "bottom-full left-0 mb-2" : "lg:right-0 lg:mt-2"}`}>
           <div className="flex items-baseline justify-between border-b border-line px-4 py-3"><span className="font-display text-[18px] leading-none font-medium">Notifications</span><span className="eyebrow text-muted">{data?.items.length ?? 0} total</span></div>
-          <div className="max-h-[420px] overflow-y-auto" data-lenis-prevent>
+          <div className="max-h-[min(420px,65dvh)] overflow-y-auto overscroll-contain" data-lenis-prevent>
             {!data?.items.length && <p className="px-4 py-10 text-center text-sm text-muted">Nothing yet. New matches and deadline reminders show up here.</p>}
             {data?.items.map((n) => (
               <Link key={n.id} href={n.scholarshipId ? `/scholarships/${n.scholarshipId}` : "/dashboard"} onClick={() => setOpen(false)}
@@ -88,7 +88,7 @@ function UserMenu({ up = false, wide = false }: { up?: boolean; wide?: boolean }
   return (
     <div ref={ref} className="relative">
       <button onClick={() => setOpen(!open)} aria-expanded={open} aria-label="Account menu"
-        className={`pressable flex items-center gap-2.5 rounded-md text-left hover:bg-wash ${wide ? "w-full p-2" : ""}`}>
+        className={`pressable flex items-center gap-2.5 rounded-md text-left hover:bg-wash ${wide ? "w-full p-2" : "size-10 justify-center pointer-coarse:size-11"}`}>
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-brand-100 text-[12px] font-semibold text-brand-900">{initials}</span>
         {wide && <span className="min-w-0"><span className="block truncate text-[13.5px] font-semibold">{user.fullName}</span><span className="block truncate text-[12px] text-muted">{user.role === "STUDENT" ? "Student" : user.role === "ADMIN" ? "Administrator" : "Verifier"}</span></span>}
       </button>
@@ -98,10 +98,10 @@ function UserMenu({ up = false, wide = false }: { up?: boolean; wide?: boolean }
             <p className="truncate text-sm font-semibold">{user.fullName}</p>
             <p className="truncate text-xs text-muted">{user.email}</p>
           </div>
-          <Link href="/settings" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-sm px-3 py-2.5 text-sm hover:bg-wash"><Settings className="size-4" />Profile & settings</Link>
-          <Link href="/graph" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-sm px-3 py-2.5 text-sm hover:bg-wash lg:hidden"><Network className="size-4" />Knowledge graph</Link>
-          {staff && <Link href="/admin" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-sm px-3 py-2.5 text-sm hover:bg-wash"><Shield className="size-4" />Admin console</Link>}
-          <button onClick={async () => { await logout(); router.push("/"); }} className="flex w-full items-center gap-2.5 rounded-sm px-3 py-2.5 text-sm text-bad hover:bg-bad-bg"><LogOut className="size-4" />Sign out</button>
+          <Link href="/settings" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-sm px-3 py-2.5 text-sm pointer-coarse:py-3 hover:bg-wash"><Settings className="size-4" />Profile & settings</Link>
+          <Link href="/graph" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-sm px-3 py-2.5 text-sm pointer-coarse:py-3 hover:bg-wash lg:hidden"><Network className="size-4" />Knowledge graph</Link>
+          {staff && <Link href="/admin" onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-sm px-3 py-2.5 text-sm pointer-coarse:py-3 hover:bg-wash"><Shield className="size-4" />Admin console</Link>}
+          <button onClick={async () => { await logout(); router.push("/"); }} className="flex w-full items-center gap-2.5 rounded-sm px-3 py-2.5 text-sm pointer-coarse:py-3 text-bad hover:bg-bad-bg"><LogOut className="size-4" />Sign out</button>
         </div>
       )}
     </div>
@@ -130,7 +130,7 @@ function SideNav({ path, nav }: { path: string; nav: typeof NAV }) {
             const active = path === n.href || path.startsWith(n.href + "/");
             return (
               <Link key={n.href} href={n.href} data-active={active} aria-current={active ? "page" : undefined}
-                className={`relative mx-2 flex h-9 items-center gap-3 rounded-md px-2.5 text-[14px] transition-colors ${active ? "bg-wash font-semibold text-ink" : "text-ink-2 hover:bg-wash/70 hover:text-ink"}`}>
+                className={`relative mx-2 flex h-9 items-center gap-3 rounded-md px-2.5 text-[14px] pointer-coarse:h-11 transition-colors ${active ? "bg-wash font-semibold text-ink" : "text-ink-2 hover:bg-wash/70 hover:text-ink"}`}>
                 <n.icon className={`size-[17px] ${active ? "text-brand-700" : "text-muted"}`} strokeWidth={1.8} />{n.label}
               </Link>
             );
@@ -160,7 +160,7 @@ function QuickSearch() {
       router.push(q ? `/scholarships?q=${encodeURIComponent(q)}` : "/scholarships");
     }}>
       <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" aria-hidden />
-      <input ref={ref} type="search" aria-label="Search scholarships" placeholder="Search scholarships, providers, places"
+      <input ref={ref} type="search" aria-label="Search scholarships" enterKeyHint="search" placeholder="Search scholarships, providers, places"
         className="h-9 w-full rounded-md border border-line bg-surface pr-10 pl-9 text-[13.5px] placeholder:text-muted transition-[border-color,box-shadow] duration-150 hover:border-line-2 focus:border-brand-700 focus:ring-4 focus:ring-brand-50 focus:outline-none" />
       <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded border border-line px-1.5 font-mono text-[11px] text-muted">/</kbd>
     </form>
@@ -194,13 +194,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <div className="min-w-0 pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
+      <div className="min-w-0 pb-(--tabbar)">
         <header className="sticky top-0 z-40 border-b border-line bg-canvas/90 backdrop-blur-md">
           <div className="flex h-14 items-center justify-between gap-3 px-4 lg:hidden">
             <Logo href={user ? "/dashboard" : "/"} />
             <div className="flex items-center gap-1">
-              <Link href="/scholarships" aria-label="Search scholarships" className="pressable grid size-10 place-items-center rounded-md text-ink-2 hover:bg-wash"><Search className="size-5" /></Link>
-              {user ? <><Notifications /><UserMenu /></> : <Link href="/login" className="px-2 text-[14px] font-semibold text-brand-700">Sign in</Link>}
+              <Link href="/scholarships" aria-label="Search scholarships" className="pressable grid size-10 place-items-center rounded-md text-ink-2 hover:bg-wash pointer-coarse:size-11"><Search className="size-5" /></Link>
+              {user ? <><Notifications /><UserMenu /></> : <Link href="/login" className="inline-flex h-11 items-center px-2 text-[14px] font-semibold text-brand-700">Sign in</Link>}
             </div>
           </div>
           <div className="hidden h-16 items-center justify-between gap-6 px-8 lg:flex">
@@ -212,10 +212,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main id="main" className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6 md:py-8 lg:px-10 lg:py-10">{user?.confirmEmail && <ConfirmEmail email={user.email} />}{children}</main>
-        <footer className="mx-auto max-w-[1280px] border-t border-line px-4 py-5 pb-24 text-[12px] leading-relaxed text-muted sm:px-6 lg:px-10 lg:pb-5">{DISCLAIMER} <Link href="/privacy" className="underline hover:text-ink">Privacy notice</Link> · <Link href="/terms" className="underline hover:text-ink">Terms of use</Link></footer>
+        <footer className="mx-auto max-w-[1280px] border-t border-line px-4 py-5 text-[12px] leading-relaxed text-muted sm:px-6 lg:px-10">{DISCLAIMER} <Link href="/privacy" className="underline hover:text-ink">Privacy notice</Link> · <Link href="/terms" className="underline hover:text-ink">Terms of use</Link></footer>
       </div>
 
-      <nav aria-label="Main mobile" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-40 grid border-t border-line bg-canvas/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <nav aria-label="Main mobile" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }} className="tabbar fixed inset-x-0 bottom-0 z-40 grid border-t border-line bg-canvas/95 px-[env(safe-area-inset-left)] pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
         {tabs.map((n) => {
           const active = path === n.href || path.startsWith(n.href + "/");
           return (
@@ -259,7 +259,7 @@ function ConfirmEmail({ email }: { email: string }) {
     <div role="status" className="mb-6 flex flex-col gap-2 rounded-xl border border-info-line bg-info-bg px-4 py-3 text-[13.5px] text-info sm:flex-row sm:items-center sm:justify-between">
       <p className="min-w-0 break-words">{err ?? (state === "sent" ? <>New link sent to <strong className="font-semibold">{email}</strong>. Check your spam folder if you don&rsquo;t see it.</>
         : <>Confirm your email: open the link we sent to <strong className="font-semibold">{email}</strong>.</>)}</p>
-      {state !== "sent" && <button type="button" onClick={send} disabled={state === "busy"} className="shrink-0 text-left font-semibold underline underline-offset-2 disabled:opacity-60">{state === "busy" ? "Sending…" : "Send it again"}</button>}
+      {state !== "sent" && <button type="button" onClick={send} disabled={state === "busy"} className="tap shrink-0 self-start text-left font-semibold underline underline-offset-2 disabled:opacity-60">{state === "busy" ? "Sending…" : "Send it again"}</button>}
     </div>
   );
 }

@@ -73,8 +73,8 @@ export default function AdminOverview() {
         ))}
       </div>
 
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section aria-labelledby="daily" className="min-w-0">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <section aria-labelledby="daily" className="min-w-0 overflow-x-clip">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <h2 id="daily" className="text-[20px] leading-tight">New records per day</h2>
             <p className="text-[13px] text-muted">Last 30 days · last good scan {d.lastSuccessfulScan ? timeAgo(d.lastSuccessfulScan) : "never"}</p>
@@ -89,7 +89,7 @@ export default function AdminOverview() {
         </section>
       </div>
 
-      <div className="mt-12 grid gap-x-10 gap-y-10 md:grid-cols-2 xl:grid-cols-3">
+      <div className="mt-12 grid grid-cols-1 gap-x-10 gap-y-10 md:grid-cols-2 xl:grid-cols-3">
         <Bars title="By status" rows={Object.keys(STATUS).map((k) => [STATUS[k as Status].label, t[k] ?? 0] as Pair).filter(([, v]) => v)} />
         <Bars title="Student match results" rows={(Object.keys(MATCH) as MatchResult[]).map((k) => [MATCH[k].label, o.matching[k] ?? 0] as Pair)} />
         <Bars title="Announcements processed (30d)" rows={Object.entries(d.announcementStates)} />

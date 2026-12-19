@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   openGraph: { title: "IskoFinder", description: "Scholarships found, checked and matched to your profile.", type: "website" },
 };
 
-export const viewport: Viewport = { themeColor: "#f8f7f2", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#f8f7f2", width: "device-width", initialScale: 1, viewportFit: "cover", interactiveWidget: "resizes-content" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // Lenis adds its classes to <html> before hydration; that mismatch is expected.

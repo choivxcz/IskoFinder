@@ -47,7 +47,7 @@ function Hero() {
   const router = useRouter();
   const figures: [string, number | undefined][] = [["Open now", stats?.open], ["Closing soon", stats?.closingSoon], ["Providers read", stats?.providers]];
   return (
-    <section className={`${WRAP} grid items-start gap-14 pt-14 pb-20 md:pt-20 lg:grid-cols-[1fr_minmax(0,500px)] lg:gap-16 lg:pt-24`}>
+    <section className={`${WRAP} grid grid-cols-1 items-start gap-14 pt-14 pb-20 md:pt-20 lg:grid-cols-[1fr_minmax(0,500px)] lg:gap-16 lg:pt-24`}>
       <div>
         <p data-enter className="eyebrow text-brand-700">Free for Filipino students</p>
         <h1 data-enter className="mt-5 max-w-[13ch] text-[44px] leading-[1.0] tracking-[-0.03em] md:text-[68px]">
@@ -64,8 +64,8 @@ function Hero() {
           className="mt-10 flex h-12 max-w-[460px] items-center gap-2 border-b border-line-2 transition-colors focus-within:border-brand-700">
           <Search className="size-[18px] shrink-0 text-muted" aria-hidden />
           <label htmlFor="hero-q" className="sr-only">Search scholarships</label>
-          <input id="hero-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Try “nursing”, “CHED” or “Iloilo”" className="h-full min-w-0 flex-1 bg-transparent text-[15px] placeholder:text-muted focus:outline-none" />
-          <button className="pressable inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-[14px] font-semibold text-brand-700 hover:bg-brand-50">Search <ArrowRight className="size-3.5" /></button>
+          <input id="hero-q" value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="search" placeholder="Try “nursing”, “CHED” or “Iloilo”" className="h-full min-w-0 flex-1 bg-transparent text-[15px] placeholder:text-muted focus:outline-none" />
+          <button className="pressable inline-flex h-9 items-center gap-1.5 rounded-md px-3 text-[14px] font-semibold text-brand-700 hover:bg-brand-50 pointer-coarse:h-11">Search <ArrowRight className="size-3.5" /></button>
         </form>
         <dl data-enter className="mt-12 grid max-w-[460px] grid-cols-3 border-t border-line" aria-live="polite">
           {figures.map(([k, v], i) => (
@@ -180,12 +180,12 @@ function Featured() {
   const { data, loading } = useApi<{ items: Card[] }>("/featured");
   return (
     <section className="py-20 md:py-28" aria-labelledby="featured">
-      <div className={`${WRAP} grid gap-10 lg:grid-cols-[320px_1fr] lg:gap-16`}>
+      <div className={`${WRAP} grid grid-cols-1 gap-10 lg:grid-cols-[320px_1fr] lg:gap-16`}>
         <div>
           <p className="eyebrow text-muted">Open right now</p>
           <h2 id="featured" className="mt-3 text-[30px] leading-[1.1] md:text-[36px]">Accepting applications</h2>
           <p className="mt-4 text-[15px] leading-relaxed text-ink-2">Real records from the index, closest deadline first. Sign in to see how each one fits your profile.</p>
-          <Link href="/scholarships?status=OPEN&status=CLOSING_SOON" className="link-draw mt-6 inline-flex items-center gap-1.5 text-[14.5px] font-semibold text-brand-700">See every open scholarship <ArrowRight className="size-4" /></Link>
+          <Link href="/scholarships?status=OPEN&status=CLOSING_SOON" className="tap link-draw mt-6 inline-flex items-center gap-1.5 text-[14.5px] font-semibold text-brand-700">See every open scholarship <ArrowRight className="size-4" /></Link>
         </div>
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
           {loading && !data && Array.from({ length: 4 }, (_, i) => <RowSkeleton key={i} />)}
