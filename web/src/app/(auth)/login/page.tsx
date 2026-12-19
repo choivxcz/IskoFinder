@@ -66,6 +66,7 @@ function LoginForm() {
       <ErrorNote error={err} />
       <Field label="Email" error={fe.email}>{(id) => <Input id={id} type="email" autoComplete="email" required value={email} aria-invalid={!!fe.email} onChange={(e) => setEmail(e.target.value)} />}</Field>
       <Field label="Password" error={fe.password}>{(id) => <Input id={id} type="password" autoComplete="current-password" required value={password} aria-invalid={!!fe.password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+      <p className="text-right text-sm"><Link href="/forgot-password" className="font-semibold text-brand-700 hover:underline">Forgot password?</Link></p>
       <Button type="submit" size="lg" className="w-full" loading={busy}>Sign in</Button>
     </form>
   );

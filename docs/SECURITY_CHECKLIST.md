@@ -9,7 +9,7 @@ Tick each box before a public launch, and again after big changes. ✅ checked i
 - ✅ Role read from the database, not the token
 - ⚠️ Live admin password changed after F1
 - ⚠️ `SECRET_KEY` is random and 32+ characters
-- ❌ Email verification and password reset
+- ✅ Email confirmation and password reset by emailed link (tested); needs `SMTP_*` set on the API
 - ✅ Two-step sign-in required for admins and verifiers (tested)
 - ⚠️ Every staff account has set it up (Users page, Two-step column)
 

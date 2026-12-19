@@ -2,6 +2,7 @@
 Idempotent: (user_id, dedupe_key) is unique, so re-running a job never duplicates a notification."""
 import logging
 import smtplib
+import ssl
 from email.message import EmailMessage
 
 import httpx
@@ -40,8 +41,8 @@ def notify(db: Session, user_id: int, kind: str, title: str, body: str, *, schol
         _push(p.push_tokens, title, body, {"scholarshipId": scholarship_id})
     if p.channel_email and s.smtp_host:
         user = db.get(User, user_id)
-        if user:
-            _email(user.email, title, body)
+        if user and user.email_verified_at:  # never send reminders to an address its owner hasn't confirmed
+            send_email(user.email, title, body + "\n\nManage notifications in your IskoFinder settings.")
     return True
 
 
@@ -53,16 +54,20 @@ def _push(tokens: list[str], title: str, body: str, data: dict) -> None:
         log.warning("expo push failed: %s", e)
 
 
-def _email(to: str, subject: str, body: str) -> None:
+def send_email(to: str, subject: str, body: str) -> bool:
     s = get_settings()
+    if not s.smtp_host:
+        return False
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = s.smtp_from, to, subject
-    msg.set_content(body + "\n\nManage notifications in your IskoFinder settings.")
+    msg.set_content(body)
     try:
         with smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=15) as smtp:
-            smtp.starttls()
+            smtp.starttls(context=ssl.create_default_context())  # without a context Python skips the certificate check
             if s.smtp_user:
                 smtp.login(s.smtp_user, s.smtp_password)
             smtp.send_message(msg)
+        return True
     except (OSError, smtplib.SMTPException) as e:
-        log.warning("email failed: %s", e)
+        log.warning("email failed: %s", type(e).__name__)  # the full error can contain the address
+        return False

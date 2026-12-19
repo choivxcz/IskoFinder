@@ -1,5 +1,6 @@
 """Plain-dict serializers shared by routers (one shape for web and mobile)."""
-from .models import Application, DiscoveryJob, Notification, Scholarship, Source, StudentMatch, User
+from .config import get_settings
+from .models import Application, DiscoveryJob, Notification, Role, Scholarship, Source, StudentMatch, User
 from .ph_geo import REGIONS
 from .services.pipeline import confirmed_apply_url
 
@@ -91,7 +92,8 @@ def application_out(a: Application) -> dict:
 def user_out(u: User) -> dict:
     return {"id": u.id, "email": u.email, "fullName": u.full_name, "role": u.role.value, "isActive": u.is_active,
             "createdAt": _d(u.created_at), "hasProfile": bool(u.profile and u.profile.education_level),
-            "twoFactor": bool(u.totp_enabled)}
+            "twoFactor": bool(u.totp_enabled),
+            "confirmEmail": bool(get_settings().smtp_host) and u.role == Role.STUDENT and not u.email_verified_at}  # ask only when we can send
 
 
 def source_out(s: Source) -> dict:

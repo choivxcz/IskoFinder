@@ -51,7 +51,7 @@ export default function RegisterPage() {
         </Field>
         <label className="flex cursor-pointer gap-3 rounded-lg border border-line bg-surface p-3.5 text-sm text-ink-2">
           <input type="checkbox" className="mt-0.5 size-4 accent-brand-700" checked={f.accept_privacy} onChange={(e) => setF({ ...f, accept_privacy: e.target.checked })} />
-          <span>I have read the <Link href="/privacy" target="_blank" className="font-semibold text-brand-700 underline-offset-2 hover:underline">privacy notice</Link> and agree to IskoFinder processing my profile to match me with scholarships.</span>
+          <span>I agree to the <Link href="/terms" target="_blank" className="font-semibold text-brand-700 underline-offset-2 hover:underline">terms of use</Link>, have read the <Link href="/privacy" target="_blank" className="font-semibold text-brand-700 underline-offset-2 hover:underline">privacy notice</Link>, and agree to IskoFinder processing my profile to match me with scholarships.</span>
         </label>
         {fe.accept_privacy && <p className="text-sm text-bad">{fe.accept_privacy}</p>}
         <Button type="submit" size="lg" className="w-full" loading={busy} disabled={!f.accept_privacy}>Create account</Button>

@@ -191,10 +191,10 @@ Ranked by how much they matter for a public launch.
 1. **Contact details in the privacy notice:** set `NEXT_PUBLIC_PRIVACY_CONTROLLER` and `NEXT_PUBLIC_PRIVACY_EMAIL`
    before going public (Data Privacy Act).
 2. **Registration reveals whether an email has an account** ("An account with this email already exists"). Low risk
-   for this site; fixing it properly needs email verification, which the app doesn't have yet.
-3. **No email verification or password reset:** anyone can register with an email they don't own, and a student who
-   forgets their password needs an admin. Both need an email service (`SMTP_*` settings exist but email isn't set
-   up).
+   for this site; now that confirmation emails exist, sign-up could give the same answer either way.
+3. **Email confirmation is a reminder, not a gate:** an unconfirmed account works but gets no reminder emails. Reset
+   links work once, for 30 minutes, and end every session. Emails need the `SMTP_*` settings. Admins can't reset by
+   email: their password is the `ADMIN_PASSWORD` secret.
 4. **Seven-day sessions with no refresh:** a stolen token works until it expires or the student signs out
    (signing out revokes all tokens). Shorter sessions would mean signing in more often.
 5. **No two-factor sign-in for staff:** an admin password is the only barrier to the staff console. Use a long, unique

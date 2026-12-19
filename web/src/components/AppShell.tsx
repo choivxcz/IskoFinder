@@ -211,8 +211,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <main id="main" className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6 md:py-8 lg:px-10 lg:py-10">{children}</main>
-        <footer className="mx-auto max-w-[1280px] border-t border-line px-4 py-5 pb-24 text-[12px] leading-relaxed text-muted sm:px-6 lg:px-10 lg:pb-5">{DISCLAIMER} <Link href="/privacy" className="underline hover:text-ink">Privacy notice</Link></footer>
+        <main id="main" className="mx-auto max-w-[1280px] px-4 py-6 sm:px-6 md:py-8 lg:px-10 lg:py-10">{user?.confirmEmail && <ConfirmEmail email={user.email} />}{children}</main>
+        <footer className="mx-auto max-w-[1280px] border-t border-line px-4 py-5 pb-24 text-[12px] leading-relaxed text-muted sm:px-6 lg:px-10 lg:pb-5">{DISCLAIMER} <Link href="/privacy" className="underline hover:text-ink">Privacy notice</Link> · <Link href="/terms" className="underline hover:text-ink">Terms of use</Link></footer>
       </div>
 
       <nav aria-label="Main mobile" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }} className="fixed inset-x-0 bottom-0 z-40 grid border-t border-line bg-canvas/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
@@ -241,6 +241,25 @@ export function PageHeader({ title, sub, action, kicker }: { title: string; sub?
         {sub && <p className="mt-2 max-w-2xl text-[14.5px] leading-relaxed text-ink-2">{sub}</p>}
       </div>
       {action && <div className="flex shrink-0 flex-wrap gap-2">{action}</div>}
+    </div>
+  );
+}
+
+/** Shown until the student proves the address is theirs; everything else keeps working meanwhile. */
+function ConfirmEmail({ email }: { email: string }) {
+  const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
+  const [err, setErr] = useState<string | null>(null);
+  async function send() {
+    setState("busy");
+    setErr(null);
+    try { await api("/auth/verify-email/send", { method: "POST" }); setState("sent"); }
+    catch (e) { setErr((e as Error).message); setState("idle"); }
+  }
+  return (
+    <div role="status" className="mb-6 flex flex-col gap-2 rounded-xl border border-info-line bg-info-bg px-4 py-3 text-[13.5px] text-info sm:flex-row sm:items-center sm:justify-between">
+      <p className="min-w-0 break-words">{err ?? (state === "sent" ? <>New link sent to <strong className="font-semibold">{email}</strong>. Check your spam folder if you don&rsquo;t see it.</>
+        : <>Confirm your email: open the link we sent to <strong className="font-semibold">{email}</strong>.</>)}</p>
+      {state !== "sent" && <button type="button" onClick={send} disabled={state === "busy"} className="shrink-0 text-left font-semibold underline underline-offset-2 disabled:opacity-60">{state === "busy" ? "Sending…" : "Send it again"}</button>}
     </div>
   );
 }

@@ -33,6 +33,9 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
   throw new ApiError(res.status, msg, fields);
 }
 
+/** The token of an emailed link (…#token=…). After the #, so it never reaches a server log. */
+export const linkToken = () => new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
+
 /** Small fetch hook: data + loading + error + reload, keeping stale data while revalidating. */
 export function useApi<T>(path: string | null) {
   const [data, setData] = useState<T | undefined>();

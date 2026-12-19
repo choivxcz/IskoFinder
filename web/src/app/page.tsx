@@ -325,7 +325,7 @@ function Cta() {
 const FOOT = [
   ["Product", [["Discover scholarships", "/scholarships"], ["AI assistant", "/assistant"], ["Knowledge graph", "/graph"]]],
   ["Account", [["Create profile", "/register"], ["Sign in", "/login"], ["My scholarships", "/my"]]],
-  ["Trust", [["Privacy notice", "/privacy"], ["How it works", "/#how"], ["Questions", "/#faq"]]],
+  ["Trust", [["Privacy notice", "/privacy"], ["Terms of use", "/terms"], ["How it works", "/#how"], ["Questions", "/#faq"]]],
 ] as const;
 
 function Footer() {

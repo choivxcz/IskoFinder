@@ -169,6 +169,7 @@ class User(Timestamped, Base):
     role: Mapped[Role] = mapped_column(E(Role), default=Role.STUDENT)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    email_verified_at: Mapped[datetime | None] = mapped_column(UTCDateTime())  # empty: nobody has proved they own the address
     token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # bump = sign out everywhere
     # Two-step sign-in (staff): the secret is encrypted at rest; backup codes are stored only as SHA-256 hashes.
     totp_secret: Mapped[str | None] = mapped_column(EncryptedString)

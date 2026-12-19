@@ -27,7 +27,8 @@ How it works, the main design decisions and their limits are in [docs/ARCHITECTU
 | `SECRET_KEY`, `FIELD_ENCRYPTION_KEY` | Signing sessions and encrypting financial fields | The API refuses to start unless `ENV=development` |
 | `ANTHROPIC_API_KEY` | AI extraction, web-search discovery, assistant answers | Heuristic extraction and retrieval-only assistant |
 | `FACEBOOK_GRAPH_TOKEN` | Facebook Page sources | Those sources stay unavailable |
-| `SMTP_*` | Email notifications | In-app and push notifications only |
+| `SMTP_*` | Email confirmation, password reset, email reminders | No emails: no password reset, in-app and push notifications only |
+| `SITE_URL` | Links in emails | https://iskofinder.vercel.app (localhost:3000 in development) |
 | EAS project (`eas init`) | Push notifications on phones | The app explains why push can't be turned on |
 
 All variables are listed in `backend/.env.example`. Never commit `.env`.
@@ -90,4 +91,4 @@ The design follows the Data Privacy Act of 2012 (RA 10173):
 - Students can export or delete their data from Settings.
 - Security-relevant actions are written to an audit log.
 
-The notice shown to users is at `/privacy`.
+The notice shown to users is at `/privacy`, and the terms of use are at `/terms`.

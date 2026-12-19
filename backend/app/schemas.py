@@ -27,6 +27,18 @@ class Login(BaseModel):
     password: str = Field(max_length=200)
 
 
+class ForgotPassword(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+
+
+class LinkToken(BaseModel):
+    token: str = Field(max_length=1000)
+
+
+class ResetPassword(LinkToken):
+    password: str = Field(min_length=8, max_length=200)
+
+
 class TwoFactorCode(BaseModel):
     code: str = Field(min_length=6, max_length=20)
 

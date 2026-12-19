@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     smtp_from: str = "IskoFinder <no-reply@iskolarfinder.local>"
+    site_url: str = ""  # the website, for links in emails; never taken from the request, whose Host header can be faked
     expo_push_enabled: bool = True
 
     # Serverless (Vercel): no background thread survives a request, so scans run from /api/cron/tick and searches inline.
@@ -67,6 +68,10 @@ class Settings(BaseSettings):
             if v.startswith(p):
                 return "postgresql+psycopg://" + v[len(p):]
         return v
+
+    @property
+    def web_url(self) -> str:
+        return (self.site_url or ("http://localhost:3000" if self.is_dev else "https://iskofinder.vercel.app")).rstrip("/")
 
     @property
     def is_dev(self) -> bool:

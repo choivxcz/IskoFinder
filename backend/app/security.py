@@ -61,6 +61,31 @@ def read_mfa_token(tok: str) -> tuple[int, int] | None:
     return (int(data["sub"]), data.get("ver", 0)) if data.get("purpose") == "mfa" else None
 
 
+def _link_stamp(user: User, purpose: str) -> str:
+    """Ties a link to the password (reset: works once) or the address (confirm) it was made for."""
+    what = user.password_hash if purpose == "reset" else user.email
+    return hmac.new(get_settings().secret_key.encode(), f"{purpose}:{what}".encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def create_link_token(user: User, purpose: str, minutes: int) -> str:
+    """For links in emails. Like the mfa token it has a purpose, so it is never accepted as a session."""
+    now = utcnow()
+    return jwt.encode({"sub": str(user.id), "purpose": purpose, "stamp": _link_stamp(user, purpose), "iat": now,
+                       "exp": now + timedelta(minutes=minutes)}, get_settings().secret_key, algorithm=ALG)
+
+
+def read_link_token(db: Session, tok: str, purpose: str) -> User | None:
+    try:
+        data = jwt.decode(tok, get_settings().secret_key, algorithms=[ALG])
+    except jwt.PyJWTError:
+        return None
+    if data.get("purpose") != purpose:
+        return None
+    user = db.get(User, int(data["sub"]), with_for_update=True)  # two clicks at once: only one may use the link
+    ok = user and user.is_active and not user.deleted_at and hmac.compare_digest(data.get("stamp", ""), _link_stamp(user, purpose))
+    return user if ok else None
+
+
 def _token(request: Request) -> str | None:
     auth = request.headers.get("authorization", "")
     if auth.lower().startswith("bearer "):

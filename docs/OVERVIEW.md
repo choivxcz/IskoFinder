@@ -106,7 +106,7 @@ IskoFinder:
 
 | Area | Pages |
 |---|---|
-| Public | Landing (`/`), privacy (`/privacy`), log in, register. |
+| Public | Landing (`/`), privacy (`/privacy`), terms (`/terms`), log in, register. |
 | Student | Onboarding, dashboard (matches, open now, upcoming deadlines), scholarship directory with filters, popular searches and live town search, scholarship detail with a requirement-by-requirement match, "My scholarships" tracker, AI assistant, knowledge graph, settings (profile, financial info with consent, notifications, export, delete). |
 | Staff (`/admin`) | Overview, review queue and record editor, sources, users, audit log. |
 
