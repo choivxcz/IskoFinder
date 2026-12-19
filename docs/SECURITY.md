@@ -1,4 +1,4 @@
-# IskolarFinder: architecture and security
+# IskoFinder: architecture and security
 
 How the system is put together, and how each part is protected. Every control below is described from the code as it
 is on 17 December 2026, with the file that implements it. Section 9 lists the gaps that remain.

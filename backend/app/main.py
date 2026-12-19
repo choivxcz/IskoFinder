@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI):
         await task
 
 
-app = FastAPI(title="IskolarFinder API", version="1.0.0", lifespan=lifespan,
+app = FastAPI(title="IskoFinder API", version="1.0.0", lifespan=lifespan,
               docs_url="/api/docs" if settings.is_dev else None, openapi_url="/api/openapi.json" if settings.is_dev else None)
 _origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
 # "*" with credentials would let any site send signed-in requests; the web app goes through its own proxy anyway.

@@ -19,10 +19,10 @@ export default function Privacy() {
       <Logo />
       <main id="main" className="mt-12">
         <h1 className="text-[32px] leading-tight md:text-[40px]">Privacy notice</h1>
-        <p className="mt-3 text-muted">How IskolarFinder handles your personal information under the Data Privacy Act of 2012 (RA 10173). Last updated {UPDATED}.</p>
+        <p className="mt-3 text-muted">How IskoFinder handles your personal information under the Data Privacy Act of 2012 (RA 10173). Last updated {UPDATED}.</p>
         {CONTROLLER && CONTACT && (
           <S h="Who is responsible">
-            <p>{CONTROLLER} runs IskolarFinder and is responsible for your personal information. For any privacy question or request, write to our Data Protection Officer at <a href={`mailto:${CONTACT}`} className="font-semibold text-brand-700 hover:underline">{CONTACT}</a>.</p>
+            <p>{CONTROLLER} runs IskoFinder and is responsible for your personal information. For any privacy question or request, write to our Data Protection Officer at <a href={`mailto:${CONTACT}`} className="font-semibold text-brand-700 hover:underline">{CONTACT}</a>.</p>
           </S>
         )}
         <S h="What we collect">
@@ -56,7 +56,7 @@ export default function Privacy() {
           <p>Scholarship records are extracted from publicly accessible announcements, and each record links to its source. The programs, names and announcements belong to their providers. {DISCLAIMER}</p>
           {CONTACT && <p>If you are a provider and want a record corrected or removed, write to <a href={`mailto:${CONTACT}`} className="font-semibold text-brand-700 hover:underline">{CONTACT}</a>.</p>}
         </S>
-        <p className="mt-12"><Link href="/" className="font-semibold text-brand-700 hover:underline">Back to IskolarFinder</Link></p>
+        <p className="mt-12"><Link href="/" className="font-semibold text-brand-700 hover:underline">Back to IskoFinder</Link></p>
       </main>
     </div>
   );

@@ -89,7 +89,7 @@ function LivePreview() {
     <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-[var(--shadow-lift)]">
       <div className="flex items-center gap-3 border-b border-line bg-wash/60 px-4 py-2.5">
         <span className="flex gap-1.5" aria-hidden>{[0, 1, 2].map((i) => <span key={i} className="size-2 rounded-full bg-line-2" />)}</span>
-        <span className="flex-1 truncate rounded-md border border-line bg-surface px-2.5 py-1 font-mono text-[11px] text-muted">iskolarfinder / discover / open now</span>
+        <span className="flex-1 truncate rounded-md border border-line bg-surface px-2.5 py-1 font-mono text-[11px] text-muted">iskofinder / discover / open now</span>
       </div>
       <ul className="divide-y divide-line">
         {!feat && Array.from({ length: 3 }, (_, i) => <li key={i} className="px-5 py-4"><div className="skeleton h-3 w-1/3 rounded" /><div className="skeleton mt-2.5 h-5 w-4/5 rounded" /></li>)}
@@ -264,7 +264,7 @@ function Transparency() {
 }
 
 const FAQ = [
-  ["Is IskolarFinder free?", "Yes. Searching, matching, saving and reminders are free for students."],
+  ["Is IskoFinder free?", "Yes. Searching, matching, saving and reminders are free for students."],
   ["Where does the scholarship information come from?", "From public announcements on government, school, LGU and foundation websites, RSS feeds and web searches. Every record links to the original announcement so you can check it yourself."],
   ["Can I trust what the AI extracted?", "Each value is marked as stated in the source, interpreted by AI, or verified by our team. Anything not written in the announcement is left as not disclosed, never guessed. Always confirm with the provider before you apply."],
   ["Does it read Facebook posts?", "It never logs in to or scrapes Facebook. When a public post shows up in web search results, only the search summary is used, and the record is labelled “From a web search · check the post”."],

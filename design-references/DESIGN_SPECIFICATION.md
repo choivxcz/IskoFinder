@@ -1,4 +1,4 @@
-# IskolarFinder AI — Visual & UX Design System Specification
+# IskoFinder — Visual & UX Design System Specification
 
 > **Design Identity:** Warm Editorial Educational Technology  
 > **Primary Canvas:** Warm Ivory (`#FAF8F4`)  
@@ -116,7 +116,7 @@ Prioritize actionable scholarship opportunities, deadlines, and application mome
     3. *Local Town Radar:* Shows recent discoveries in the student's registered municipality/province (`region / province / municipality`) with `"From a web search"` trust badges where applicable.
 
 ### C. Scholarship Discovery — The Signature Experience (`03-scholarship-discovery.png`)
-Make Discovery the unmistakable centerpiece of IskolarFinder AI—combining structured database filtering, live Philippine geographic discovery, and transparent eligibility visualization.
+Make Discovery the unmistakable centerpiece of IskoFinder—combining structured database filtering, live Philippine geographic discovery, and transparent eligibility visualization.
 - **Unified Search & Geographic Command Header:**
   - Elevated `#FFFFFF` command bar (`52px` height, `12px` radius, `1px solid #CFC8BA`) uniting keyword search (`"Course, provider, or grant..."`) with an integrated **Philippine Location Selector** (`Region -> Province -> City / Municipality`).
   - **Town Web-Search Trigger:** When a signed-in student selects or searches a municipality, an inline **Geographic Discovery Banner** reports scan status (e.g., *"Quezon City scanned 2h ago · 4 local programs active"* or *"Run live search for Iloilo City"*), displaying a live progress pulse while fetching and clearly tagging returned web-search leads with `"From a web search · check the post"`.

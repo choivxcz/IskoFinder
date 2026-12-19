@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     # Discovery
     scheduler_enabled: bool = True
     scheduler_tick_seconds: int = 60
-    http_user_agent: str = "IskolarFinderBot/1.0 (+scholarship discovery; respects robots.txt)"
+    http_user_agent: str = "IskoFinderBot/1.0 (+scholarship discovery; respects robots.txt)"
     max_pages_per_source: int = 15
     # Auto-create one daily web search per student town ("Pagsanjan Laguna scholarship ..."). Needs an AI key with search.
     town_search_enabled: bool = True
@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
-    smtp_from: str = "IskolarFinder <no-reply@iskolarfinder.local>"
+    smtp_from: str = "IskoFinder <no-reply@iskolarfinder.local>"
     expo_push_enabled: bool = True
 
     # Serverless (Vercel): no background thread survives a request, so scans run from /api/cron/tick and searches inline.

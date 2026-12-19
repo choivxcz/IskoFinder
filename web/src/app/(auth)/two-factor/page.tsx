@@ -58,8 +58,8 @@ export default function TwoFactorSetup() {
         <Button variant="secondary" onClick={() => navigator.clipboard.writeText(done.backupCodes.join("\n"))}>Copy codes</Button>
         <Button variant="secondary" onClick={() => {
           const a = document.createElement("a");
-          a.href = URL.createObjectURL(new Blob([`IskolarFinder backup codes for ${done.user.email}\n\n${done.backupCodes.join("\n")}\n`], { type: "text/plain" }));
-          a.download = "iskolarfinder-backup-codes.txt";
+          a.href = URL.createObjectURL(new Blob([`IskoFinder backup codes for ${done.user.email}\n\n${done.backupCodes.join("\n")}\n`], { type: "text/plain" }));
+          a.download = "iskofinder-backup-codes.txt";
           a.click();
           URL.revokeObjectURL(a.href);
         }}>Download</Button>

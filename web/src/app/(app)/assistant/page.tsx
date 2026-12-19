@@ -114,7 +114,7 @@ export default function AssistantPage() {
                     {m.reply.follow_ups.map((f) => <FollowUp key={f} q={f} onClick={() => send(f)} />)}
                   </div>
                 )}
-                {m.reply && <p className="mt-3 font-mono text-[11px] text-muted">{m.reply.mode === "llm" ? "AI-written" : "Written by IskolarFinder\u2019s built-in assistant"} from our records · confirm dates and rules on the provider&rsquo;s page</p>}
+                {m.reply && <p className="mt-3 font-mono text-[11px] text-muted">{m.reply.mode === "llm" ? "AI-written" : "Written by IskoFinder\u2019s built-in assistant"} from our records · confirm dates and rules on the provider&rsquo;s page</p>}
               </div>
             ))}
             {busy && (

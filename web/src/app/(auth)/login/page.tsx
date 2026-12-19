@@ -55,7 +55,7 @@ function LoginForm() {
   if (mfaToken) return (
     <form onSubmit={submitCode} className="space-y-5" noValidate>
       <ErrorNote error={err} />
-      <p className="text-ink-2">Open your authenticator app and enter the 6-digit code for IskolarFinder. Lost your phone? Enter one of your backup codes.</p>
+      <p className="text-ink-2">Open your authenticator app and enter the 6-digit code for IskoFinder. Lost your phone? Enter one of your backup codes.</p>
       <Field label="Code" error={fe.code}>{(id) => <Input id={id} inputMode="text" autoComplete="one-time-code" autoFocus required value={code} aria-invalid={!!fe.code} onChange={(e) => setCode(e.target.value)} className="font-mono tracking-[0.2em]" />}</Field>
       <Button type="submit" size="lg" className="w-full" loading={busy}>Verify and sign in</Button>
       <button type="button" className="text-sm font-semibold text-brand-700 hover:underline" onClick={() => { setMfaToken(null); setCode(""); setErr(null); }}>Use a different account</button>

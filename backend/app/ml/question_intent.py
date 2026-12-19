@@ -1,4 +1,4 @@
-"""IskolarFinder's own question-type model for the assistant: what kind of answer does a question need?
+"""IskoFinder's own question-type model for the assistant: what kind of answer does a question need?
 
 One logistic-regression model per type (one-vs-rest), trained with the page classifier's plain-Python trainer on
 app/ml/data/questions.tsv. Runs without any outside AI; used to compose answers when no AI writer is available."""

@@ -1,4 +1,4 @@
-# Deploying IskolarFinder for free: step by step
+# Deploying IskoFinder for free: step by step
 
 Vercel (website + API) · Neon (database) · GitHub Actions (scans, database updates). About 30–40 minutes.
 Button names can differ slightly as these sites change their layout; look for the closest match.

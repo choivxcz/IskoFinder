@@ -16,7 +16,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </main>
       </div>
       <aside className="relative m-3 hidden flex-col justify-between overflow-hidden rounded-xl bg-brand-900 p-12 text-canvas lg:flex" aria-hidden>
-        <p className="font-mono text-[11px] tracking-[0.07em] text-canvas/60 uppercase">IskolarFinder · for Filipino students</p>
+        <p className="font-mono text-[11px] tracking-[0.07em] text-canvas/60 uppercase">IskoFinder · for Filipino students</p>
         <div>
           <p className="max-w-[15ch] font-display text-[52px] leading-[1.02] font-medium tracking-[-0.02em]">One profile. <em className="text-brand-200">Every scholarship checked against it.</em></p>
           <ol className="mt-14 grid grid-cols-3 gap-8 border-t border-canvas/15 pt-6">

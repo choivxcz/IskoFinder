@@ -26,7 +26,7 @@ TIER = {MatchResult.QUALIFIED: 0, MatchResult.LIKELY_QUALIFIED: 1, MatchResult.N
 STATUS_RANK = {S.CLOSING_SOON: 0, S.OPEN: 1, S.UPCOMING: 2, S.ONGOING: 3, S.UNVERIFIED: 4, S.UNKNOWN: 5, S.RENEWAL: 6,
                S.CLOSED: 7, S.SUSPENDED: 8}
 
-SYSTEM = """You are the IskolarFinder scholarship assistant for Filipino students.
+SYSTEM = """You are the IskoFinder scholarship assistant for Filipino students.
 
 Answer using ONLY the scholarship records provided in <records>. They come from our database with their sources.
 - Never invent scholarship programs, eligibility rules, amounts, deadlines or requirements. If the records do not

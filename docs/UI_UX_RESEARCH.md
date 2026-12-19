@@ -1,4 +1,4 @@
-# UI/UX research for the IskolarFinder redesign
+# UI/UX research for the IskoFinder redesign
 
 Done on 15 December 2026, before the redesign. This records what was actually looked at and what it changed.
 
@@ -21,7 +21,7 @@ Done on 15 December 2026, before the redesign. This records what was actually lo
 
 ## Patterns adopted, and where
 
-| Pattern | From | Used in IskolarFinder |
+| Pattern | From | Used in IskoFinder |
 |---|---|---|
 | Two-tone headline: a statement, then a quieter second sentence | Linear, Stripe | Landing hero and section headings: the claim in ink, the qualifier in muted ink. No gradient text. |
 | Process drawn as connected stages | Linear | Landing "How it works": the real pipeline stages (Found → Read → Checked → Matched), joined by a hairline, each with what actually happens. |

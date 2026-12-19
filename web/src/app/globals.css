@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
-/* IskolarFinder design tokens. Deep blue carries trust, teal carries "go", warm off-white keeps it calm. */
-/* IskolarFinder design system: warm editorial edtech (design-references/DESIGN_SPECIFICATION.md).
+/* IskoFinder design tokens. Deep blue carries trust, teal carries "go", warm off-white keeps it calm. */
+/* IskoFinder design system: warm editorial edtech (design-references/DESIGN_SPECIFICATION.md).
    Ivory canvas, white surfaces, forest green brand, semantic pairs that pass WCAG AA. */
 @theme {
   /* Ink: charcoal with a green undertone. muted is #737C73 nudged darker to pass WCAG AA on ivory. */

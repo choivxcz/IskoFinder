@@ -99,7 +99,7 @@ function FinancialCard({ p, onSaved }: { p: Profile; onSaved: (p: Profile) => vo
     <Section id="financial" title="Financial details" sub="Optional. Stored encrypted and used only to check income limits and special categories. Never shared with providers or sent to the assistant.">
       {consented && <p className="mb-5 flex items-center gap-2 text-sm text-ok"><Lock className="size-4" />Consent given {fmtDate(p.sensitiveConsentAt)}</p>}
       {!open ? <Button variant="secondary" onClick={() => setOpen(true)}>Add financial details</Button> : <>
-        {!consented && <p className="mb-5 border-l-2 border-brand-200 pl-4 text-sm leading-relaxed text-ink-2">Saving this means you agree to let IskolarFinder process it for matching. It is never shared with providers or sent to the AI assistant.</p>}
+        {!consented && <p className="mb-5 border-l-2 border-brand-200 pl-4 text-sm leading-relaxed text-ink-2">Saving this means you agree to let IskoFinder process it for matching. It is never shared with providers or sent to the AI assistant.</p>}
         <FinancialFields f={f} set={(x) => setF((o) => ({ ...o, ...x }))} />
         <div className="mt-6 flex flex-wrap gap-2">
           <Button loading={busy} onClick={save}>{consented ? "Save changes" : "Agree and save"}</Button>
@@ -153,7 +153,7 @@ function DataCard({ email }: { email: string }) {
     if (!d) return;
     const u = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" }));
     setUrl(u);
-    Object.assign(document.createElement("a"), { href: u, download: "iskolarfinder-my-data.json" }).click();
+    Object.assign(document.createElement("a"), { href: u, download: "iskofinder-my-data.json" }).click();
   }
   async function del() {
     setBusy(true);

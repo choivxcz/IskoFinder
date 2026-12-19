@@ -1,4 +1,4 @@
-# IskolarFinder design notes
+# IskoFinder design notes
 
 The authoritative visual and UX spec is [design-references/DESIGN_SPECIFICATION.md](../design-references/DESIGN_SPECIFICATION.md).
 Earlier notes here (the Geist and "Almanac" directions) are superseded.

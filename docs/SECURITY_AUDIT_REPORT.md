@@ -1,4 +1,4 @@
-# Security audit report: IskolarFinder AI
+# Security audit report: IskoFinder
 
 Date: December 17, 2026. Scope: this repository (`backend/`, `web/`, `.github/workflows/`, `docs/`), with `mobile/` reviewed from source only.
 Method: source review, local tests against a throwaway SQLite database with synthetic accounts, and free scanners (bandit, pip-audit, npm audit, a regex secret scan over the whole git history).

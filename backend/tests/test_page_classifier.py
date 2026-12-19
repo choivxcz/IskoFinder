@@ -28,4 +28,4 @@ def test_gate_skips_only_below_threshold(monkeypatch):
     model["meta"] = {"gate_threshold": 0.3}
     monkeypatch.setattr(pc, "load", lambda: model)
     assert pc.gate(*YES[0]) is None
-    assert pc.gate("Scholars honored at ceremony", "The graduating scholars were congratulated at the recognition ceremony.").startswith("IskolarFinder page classifier")
+    assert pc.gate("Scholars honored at ceremony", "The graduating scholars were congratulated at the recognition ceremony.").startswith("IskoFinder page classifier")

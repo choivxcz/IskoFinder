@@ -48,7 +48,7 @@ export function deadlineText(closesOn: string | null, status: Status): string {
   return `Due ${fmtDate(closesOn, { month: "short", day: "numeric" })}`;
 }
 
-export const DISCLAIMER = "IskolarFinder is an independent directory, not affiliated with, endorsed by or acting for any scholarship provider or government agency. Details come from public announcements and can be outdated: always confirm with the official source before you apply. An eligibility check never guarantees selection.";
+export const DISCLAIMER = "IskoFinder is an independent directory, not affiliated with, endorsed by or acting for any scholarship provider or government agency. Details come from public announcements and can be outdated: always confirm with the official source before you apply. An eligibility check never guarantees selection.";
 
 export const peso = (n: number) => `₱${n.toLocaleString("en-PH", { maximumFractionDigits: 0 })}`;
 

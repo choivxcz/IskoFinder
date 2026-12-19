@@ -1,6 +1,6 @@
-# IskolarFinder
+# IskoFinder
 
-Scholarship discovery and matching for Filipino students. IskolarFinder reads public scholarship announcements, turns them into structured records without inventing missing details, checks each rule against a student's profile, and tracks deadlines, applications and documents.
+Scholarship discovery and matching for Filipino students. IskoFinder reads public scholarship announcements, turns them into structured records without inventing missing details, checks each rule against a student's profile, and tracks deadlines, applications and documents.
 
 | Part | Stack | Folder |
 |---|---|---|

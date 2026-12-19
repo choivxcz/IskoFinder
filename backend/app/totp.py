@@ -8,7 +8,7 @@ import time
 from urllib.parse import quote
 
 STEP = 30
-ISSUER = "IskolarFinder"
+ISSUER = "IskoFinder"
 
 
 def new_secret() -> str:

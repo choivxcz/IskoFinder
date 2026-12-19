@@ -29,7 +29,7 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
     }
   } catch { /* non-JSON error body */ }
   // A non-JSON 5xx comes from the Next proxy itself: the API isn't reachable.
-  if (res.status >= 500) msg = json ? "The server had a problem. Please try again." : "Can't reach the IskolarFinder API. Is the backend running on port 8000?";
+  if (res.status >= 500) msg = json ? "The server had a problem. Please try again." : "Can't reach the IskoFinder API. Is the backend running on port 8000?";
   throw new ApiError(res.status, msg, fields);
 }
 

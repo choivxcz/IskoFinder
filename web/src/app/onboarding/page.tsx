@@ -121,7 +121,7 @@ export default function Onboarding() {
             <label className="mb-6 flex cursor-pointer gap-3 rounded-xl border border-line bg-surface p-4">
               <input type="checkbox" className="mt-1 size-4 accent-brand-700" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span className="text-[15px]">
-                <span className="flex items-center gap-1.5 font-semibold"><Lock className="size-4 text-brand-700" />I agree to let IskolarFinder use this to match me</span>
+                <span className="flex items-center gap-1.5 font-semibold"><Lock className="size-4 text-brand-700" />I agree to let IskoFinder use this to match me</span>
                 <span className="mt-1 block text-sm text-muted">Stored encrypted, never shown to providers or sent to the AI assistant. You can delete it any time in Settings.</span>
               </span>
             </label>

@@ -1,4 +1,4 @@
-"""IskolarFinder's own page classifier: is a fetched page a scholarship announcement students can apply to?
+"""IskoFinder's own page classifier: is a fetched page a scholarship announcement students can apply to?
 
 A logistic-regression model on word and word-pair features, written in plain Python (no ML libraries, so it
 deploys anywhere). Trained by `python -m app.ml.train` on pages the AI already labelled; runs in microseconds
@@ -93,4 +93,4 @@ def gate(title: str | None, text: str) -> str | None:
     if p is None or p >= m.get("meta", {}).get("gate_threshold", 0):
         return None
     why = ", ".join(top_reasons(title, text))
-    return f"IskolarFinder page classifier: {p:.0%} likely a scholarship announcement" + (f" (signals: {why})" if why else "")
+    return f"IskoFinder page classifier: {p:.0%} likely a scholarship announcement" + (f" (signals: {why})" if why else "")

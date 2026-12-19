@@ -279,7 +279,7 @@ const OUT: Record<string, { icon: React.ReactNode; cls: string; word: string }> 
 export function ProvenanceTag({ p }: { p: Provenance }) {
   const m = { EXPLICIT: ["Stated in source", "Stated word for word in the provider's announcement"],
     AI_INTERPRETED: ["AI-interpreted", "Read from unstructured text by our extractor. Confirm with the provider."],
-    VERIFIED: ["Verified", "Confirmed by an IskolarFinder verification officer"] }[p];
+    VERIFIED: ["Verified", "Confirmed by an IskoFinder verification officer"] }[p];
   return (
     <span title={m[1]} className={`inline-flex h-5 items-center gap-1 rounded-full border px-2 font-mono text-[10.5px] tracking-[0.05em] whitespace-nowrap uppercase ${p === "AI_INTERPRETED" ? "border-info-line bg-info-bg text-info" : p === "VERIFIED" ? "border-ok-line bg-ok-bg text-ok" : "border-neutral-line bg-neutral-bg text-neutral"}`}>
       {p === "AI_INTERPRETED" && <Sparkles className="size-3" />}{p === "VERIFIED" && <ShieldCheck className="size-3" />}{m[0]}

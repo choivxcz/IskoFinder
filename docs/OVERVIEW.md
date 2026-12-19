@@ -1,6 +1,6 @@
-# IskolarFinder AI: project overview
+# IskoFinder: project overview
 
-IskolarFinder AI helps Filipino students find scholarships they can actually apply to. It gathers scholarship announcements from the web, turns each one into a structured record, checks every student's profile against the requirements, and tells them where they stand, what is open now and what deadlines are coming.
+IskoFinder helps Filipino students find scholarships they can actually apply to. It gathers scholarship announcements from the web, turns each one into a structured record, checks every student's profile against the requirements, and tells them where they stand, what is open now and what deadlines are coming.
 
 For deeper detail, see [ARCHITECTURE.md](ARCHITECTURE.md) (the pipeline rule by rule), [DEPLOY.md](DEPLOY.md) (hosting) and [DESIGN.md](DESIGN.md) (visual design).
 
@@ -8,7 +8,7 @@ For deeper detail, see [ARCHITECTURE.md](ARCHITECTURE.md) (the pipeline rule by 
 
 Scholarship information in the Philippines is scattered across government pages, school sites, foundation news posts and local government announcements. It is often vague ("for deserving students"), out of date, or limited to one province or town without saying so clearly. Students waste time on programs they can't apply to and miss ones they could.
 
-IskolarFinder:
+IskoFinder:
 
 1. **Finds** announcements automatically, on a schedule, from sources an admin approves, plus live web searches for a student's town or a program name.
 2. **Reads** each one with AI (or a rule-based fallback) and extracts the facts: who it is for, where, what it pays, when it opens and closes, what to submit.

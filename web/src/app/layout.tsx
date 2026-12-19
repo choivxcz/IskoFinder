@@ -8,9 +8,9 @@ const sans = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swa
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "IskolarFinder: scholarships matched to Filipino students", template: "%s · IskolarFinder" },
-  description: "IskolarFinder reads scholarship announcements from government, school and foundation sources, checks what each requires, and tells you which ones you qualify for.",
-  openGraph: { title: "IskolarFinder", description: "Scholarships found, checked and matched to your profile.", type: "website" },
+  title: { default: "IskoFinder: scholarships matched to Filipino students", template: "%s · IskoFinder" },
+  description: "IskoFinder reads scholarship announcements from government, school and foundation sources, checks what each requires, and tells you which ones you qualify for.",
+  openGraph: { title: "IskoFinder", description: "Scholarships found, checked and matched to your profile.", type: "website" },
 };
 
 export const viewport: Viewport = { themeColor: "#f8f7f2", width: "device-width", initialScale: 1 };

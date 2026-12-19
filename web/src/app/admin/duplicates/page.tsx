@@ -49,7 +49,7 @@ export default function DuplicatesPage() {
   return (
     <>
       <PageHeader kicker="Console · data quality" title="Possible duplicates"
-        sub="IskolarFinder's built-in duplicate checker compares every live record and lists pairs that look like the same program. It only suggests: nothing is merged until you choose." />
+        sub="IskoFinder's built-in duplicate checker compares every live record and lists pairs that look like the same program. It only suggests: nothing is merged until you choose." />
       {!data ? <Skeleton className="h-64" /> : !data.model ? (
         <p className="rounded-md border border-line bg-wash px-4 py-3 text-sm text-muted">The duplicate model file is missing on this server, so no pairs can be checked.</p>
       ) : !data.pairs.length ? (
