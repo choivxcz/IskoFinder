@@ -18,7 +18,7 @@ class Register(BaseModel):
     @classmethod
     def must_accept(cls, v):
         if not v:
-            raise ValueError("You must accept the privacy notice to create an account")
+            raise ValueError("You must accept the terms of use and privacy notice to create an account")
         return v
 
 
