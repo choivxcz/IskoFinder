@@ -17,7 +17,7 @@ from ..security import hit
 from .composer import compose
 from .llm import LLMError, get_llm
 from .matching import EDU_LABEL
-from .pipeline import visible_filter
+from .pipeline import confirmed_apply_url, visible_filter
 from .retrieval import apply_intent, bm25, doc_text, parse_intent
 
 TOP_K = 6
@@ -60,7 +60,7 @@ def _record(s: Scholarship, m: StudentMatch | None) -> dict:
         "eligibility": [{"requirement": c.description, "source": c.provenance.value} for c in s.criteria] or "not disclosed",
         "benefits": [b.description for b in s.benefits] or "not disclosed",
         "required_documents": [r.name for r in s.requirements] or "not disclosed",
-        "how_to_apply": s.application_instructions or "not disclosed", "application_url": s.application_url,
+        "how_to_apply": s.application_instructions or "not disclosed", "application_url": confirmed_apply_url(s) or "not confirmed",
         "announcement_url": s.announcement_url, "last_verified": str(s.last_verified_at.date()) if s.last_verified_at else "never",
         "your_eligibility": ({"result": m.result.value, "summary": m.details.get("summary"),
                               "unmatched": m.details.get("unmatched"), "missing": m.details.get("missing"),
@@ -72,7 +72,7 @@ def _citation(s: Scholarship) -> dict:
     p = s.current_period
     return {"id": s.id, "title": s.title, "provider": s.provider.name if s.provider else None, "status": s.status.value,
             "closes_on": str(p.closes_on) if p and p.closes_on else None, "verification": s.verification_status.value,
-            "source_url": s.announcement_url, "application_url": s.application_url,
+            "source_url": s.announcement_url, "application_url": confirmed_apply_url(s),
             "last_verified": s.last_verified_at.isoformat() if s.last_verified_at else None, "is_demo": s.is_demo}
 
 

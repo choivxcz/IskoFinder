@@ -17,7 +17,7 @@ from ..security import current_user, hit, optional_user, rate_limit
 from ..serializers import card, detail
 from ..services import assistant, graph
 from ..services.assistant import STATUS_RANK, TIER
-from ..services.matching import course_matches, facts_from_user, outside_area
+from ..services.matching import area_rows, course_matches, facts_from_user, outside_area
 from ..services.pipeline import (
     COMMON_SEARCHES, PROVINCE_WIDE, TOWN_SEARCH, match_one, name_source, name_status, request_name_search, request_town_search, town_due, town_name, town_source, town_state, town_status, visible_filter,
 )
@@ -84,7 +84,9 @@ def list_scholarships(
             (c.kind == K.REGION and c.value == reg) or (not prov and c.kind == K.PROVINCE and region_of(c.value) == reg) for c in geo)
 
     items = [s for s in items if geo_ok(s)]
-    if p and not picked:  # by default a student sees only programs open to where they live
+    searched = bool(q and toks(q)) and not scope
+    own_area = bool(p) and not picked and not searched
+    if own_area:  # other places' programs show only when the student searches a name or picks a place
         facts = facts_from_user(user)
         items = [s for s in items if not outside_area(s, facts)]
     if municipality:  # what that town's web search saved, plus programs limited to the town or its province
@@ -123,7 +125,9 @@ def list_scholarships(
     elif sort == "match" and matches:
         items.sort(key=lambda s: (TIER[matches[s.id].result] if s.id in matches else 9, -(matches[s.id].score if s.id in matches else 0)))
     else:
-        items.sort(key=lambda s: (-scores.get(s.id, 0), STATUS_RANK.get(s.status, 9), dl(s)))
+        # the student's own area first, then nationwide; closed calls stay last
+        items.sort(key=lambda s: (-scores.get(s.id, 0), own_area and s.status in (S.CLOSED, S.SUSPENDED), own_area and not area_rows(s),
+                                  STATUS_RANK.get(s.status, 9), dl(s)))
     saved = set(db.scalars(select(SavedScholarship.scholarship_id).where(SavedScholarship.user_id == user.id))) if user else set()
     total = len(items)
     page_items = items[(page - 1) * page_size: page * page_size]

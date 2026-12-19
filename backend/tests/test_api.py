@@ -1,7 +1,7 @@
 """API integration: auth, RBAC, privacy/consent, discovery directory, tracker, admin verification, assistant, graph."""
 from app import totp
 from app.db import SessionLocal
-from app.models import Role, User
+from app.models import Role, Scholarship, User
 from app.security import hash_password
 from app.services.connectors import FetchedItem
 from app.services.pipeline import ingest
@@ -291,6 +291,38 @@ def test_own_area_by_default_but_searched_place_shows_its_programs(client):
     assert ids["complete"] in laguna
     near = {i["id"] for i in client.get("/api/scholarships", headers=h, params={"scope": "province"}).json()["items"]}
     assert ids["complete"] not in near  # "My province" chip is not a searched place
+    title = client.get(f"/api/scholarships/{ids['complete']}").json()["title"]
+    get = lambda **p: {i["id"] for i in client.get("/api/scholarships", headers=h, params=p).json()["items"]}
+    assert ids["complete"] in get(q=title)  # searching a name reaches other places
+    assert ids["complete"] not in get(q=title, scope="province") and ids["complete"] not in get(q="scholarship")
+    assert ids["complete"] not in {i["id"] for i in client.get("/api/me/dashboard", headers=h).json()["recommended"]}
+
+
+def test_own_area_comes_before_nationwide(client):
+    ids = seed()
+    h = register(client)
+    client.put("/api/me/profile", headers=h, json=PROFILE)
+    order = [i["id"] for i in client.get("/api/scholarships", headers=h).json()["items"]]
+    assert order.index(ids["complete"]) < order.index(ids["no_deadline"])
+
+
+def test_only_confirmed_application_links_reach_students(client, db):
+    from app.models import VerificationStatus as V
+    from app.services.pipeline import is_official
+    assert is_official("https://www.tesda.gov.ph/x") and is_official("https://jlss.science-scholarships.ph/")
+    for bad in ("https://chedscholarship.com/", "https://ched.gov.ph.evil.com/", "https://evil-landbank.com/", "https://forms.gle/x", "javascript:alert(1)", None):
+        assert not is_official(bad), bad
+    sid = seed(("complete",))["complete"]
+    s = db.get(Scholarship, sid)
+    s.application_url, s.verification_status = "https://forms.gle/x", V.PENDING
+    db.commit()
+    d = client.get(f"/api/scholarships/{sid}").json()
+    assert d["applicationUrl"] is None and d["applicationUrlUnconfirmed"]
+    assert client.get(f"/api/admin/scholarships/{sid}", headers=staff(client)).json()["applicationUrl"] == "https://forms.gle/x"
+    client.cookies.clear()
+    s.verification_status = V.VERIFIED
+    db.commit()
+    assert client.get(f"/api/scholarships/{sid}").json()["applicationUrl"] == "https://forms.gle/x"  # staff approved it
 
 
 def test_region_search_includes_programs_limited_to_its_provinces(client):

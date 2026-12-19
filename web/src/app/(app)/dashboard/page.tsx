@@ -20,7 +20,7 @@ export default function Dashboard() {
   const { user } = useAuth();
   const { data, error, reload } = useApi<Dash>("/me/dashboard");
   const { data: apps } = useApi<{ items: Application[] }>("/me/applications");
-  const { data: local } = useApi<{ items: Card[]; total: number }>("/scholarships?scope=province&sort=newest&page_size=5");
+  const { data: local } = useApi<{ items: Card[]; total: number }>("/scholarships?scope=nearby&sort=newest&page_size=5");
   const root = useRef<HTMLDivElement>(null);
   useGSAP(() => {
     if (!data) return;
@@ -157,7 +157,7 @@ export default function Dashboard() {
           </Panel>
 
           {local && local.items.length > 0 && (
-            <Panel title="Near you" href="/scholarships?scope=province" link="All in your province">
+            <Panel title="Near you" href="/scholarships?scope=nearby" link="See all near you">
               <ul className="divide-y divide-line">
                 {local.items.map((s) => (
                   <li key={s.id}>

@@ -208,7 +208,7 @@ def admin_detail(sid: int, user: User = Depends(staff), db: Session = Depends(ge
                                                   Scholarship.duplicate_of_id.is_(None)).options(selectinload(Scholarship.provider))).all()
     t = tokens(s.title)
     dups = sorted(((jaccard(t, tokens(o.title)), o) for o in others), key=lambda x: -x[0])[:5]
-    out = detail(s)
+    out = detail(s, staff=True)
     out.update({
         "verificationHistory": [{"action": v.action, "notes": v.notes, "changes": v.changes, "at": v.created_at.isoformat(),
                                  "reviewer": v.reviewer.full_name if v.reviewer else "System"}
@@ -303,7 +303,7 @@ def edit(sid: int, body: ScholarshipPatch, request: Request, user: User = Depend
     rematch_scholarship(db, s, notify_new=False)
     audit(db, user, "SCHOLARSHIP_EDIT", "scholarship", sid, {"fields": sorted(changes)}, request)
     db.commit()
-    return detail(_get(db, sid))
+    return detail(_get(db, sid), staff=True)
 
 
 def _jsonable(d: dict) -> dict:

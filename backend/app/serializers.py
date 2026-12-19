@@ -1,6 +1,7 @@
 """Plain-dict serializers shared by routers (one shape for web and mobile)."""
 from .models import Application, DiscoveryJob, Notification, Scholarship, Source, StudentMatch, User
 from .ph_geo import REGIONS
+from .services.pipeline import confirmed_apply_url
 
 
 def _d(x):
@@ -24,6 +25,7 @@ MAX_MONTHLY = 50_000  # above any published PH student stipend (graduate DOST is
 
 def card(s: Scholarship, m: StudentMatch | None = None, saved: bool = False) -> dict:
     p = s.current_period
+    source = _web(s.announcement_url) or _web(confirmed_apply_url(s))
     geo = [c.value for c in s.criteria if c.kind.value in ("PROVINCE", "MUNICIPALITY")] or \
           [REGIONS.get(c.value, (c.value,))[0] for c in s.criteria if c.kind.value == "REGION"]
     # "/mo" only when the record says monthly and the figure is believable; a yearly or semester sum must never read as monthly
@@ -38,7 +40,7 @@ def card(s: Scholarship, m: StudentMatch | None = None, saved: bool = False) -> 
         "levels": [c.value for c in s.criteria if c.kind.value == "EDUCATION_LEVEL"],
         "benefits": _benefit_tags(s), "monthlyAllowance": monthly, "slots": s.slots,
         "isFullyFunded": s.is_fully_funded, "completeness": s.completeness, "isDemo": s.is_demo, "isLead": s.is_lead,
-        "sourceUrl": _web(s.announcement_url) or _web(s.application_url),
+        "sourceUrl": source,
         "discoveredAt": _d(s.created_at), "match": match_out(m), "saved": saved,
     }
 
@@ -48,12 +50,15 @@ def _web(url: str | None) -> str | None:
     return url if url and url.strip().lower().startswith(("http://", "https://")) else None
 
 
-def detail(s: Scholarship, m: StudentMatch | None = None, saved: bool = False, application: Application | None = None) -> dict:
+def detail(s: Scholarship, m: StudentMatch | None = None, saved: bool = False, application: Application | None = None,
+           staff: bool = False) -> dict:
     out = card(s, m, saved)
+    apply_url = _web(s.application_url) if staff else _web(confirmed_apply_url(s))  # staff see the unconfirmed link to check it
     out.update({
         "scope": s.scope, "duration": s.duration, "renewalConditions": s.renewal_conditions,
         "applicationMethod": s.application_method, "applicationInstructions": s.application_instructions,
-        "applicationUrl": _web(s.application_url), "announcementUrl": _web(s.announcement_url),
+        "applicationUrl": apply_url, "applicationUrlUnconfirmed": bool(_web(s.application_url)) and not confirmed_apply_url(s),
+        "announcementUrl": _web(s.announcement_url),
         "announcementPublishedAt": _d(s.announcement_published_at), "lastVerifiedAt": _d(s.last_verified_at),
         "updatedAt": _d(s.updated_at), "hasApplicationFee": s.has_application_fee, "isRenewalOnly": s.is_renewal_only,
         "conflicts": s.conflicts,

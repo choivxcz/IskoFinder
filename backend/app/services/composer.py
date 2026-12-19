@@ -6,6 +6,7 @@ from datetime import date
 
 from ..ml import question_intent
 from ..models import MatchResult, Scholarship, StudentMatch, User
+from .pipeline import confirmed_apply_url
 
 RESULT = {MatchResult.QUALIFIED: "you meet every listed requirement", MatchResult.LIKELY_QUALIFIED: "likely qualified",
           MatchResult.NEEDS_MORE_INFORMATION: "we need more of your profile to check",
@@ -80,9 +81,10 @@ def compose(question: str, hits: list[Scholarship], matches: dict[int, StudentMa
     elif intent == "how_to_apply":
         for s in top:
             steps = (s.application_instructions or "").strip()
-            link = s.application_url or s.announcement_url
+            link, apply_url = s.announcement_url, confirmed_apply_url(s)
+            more = f"\n- Apply here: {apply_url}" if apply_url else f"\n- Read more: {link}" if link else ""
             body = (steps[:500] + ("…" if len(steps) > 500 else "")) if steps else "The announcement doesn't describe the steps."
-            out.append(f"{_ref(s)}\n\n- {body}" + (f"\n- Apply or read more: {link}" if link else ""))
+            out.append(f"{_ref(s)}\n\n- {body}" + more)
     elif intent == "fit" and matches:
         ranked = sorted(hits, key=lambda s: TIER.get(matches[s.id].result, 5) if s.id in matches else 5)
         out = [f"- {_ref(s)}: " + (f"**{RESULT[m.result]}**" if (m := matches.get(s.id)) else "not checked yet") for s in ranked]

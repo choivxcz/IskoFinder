@@ -15,7 +15,7 @@ import type { Card, Profile, Region, Status } from "@/lib/types";
 type List = { items: Card[]; total: number; page: number; pageSize: number };
 type TownStatus = { state: "new" | "queued" | "searching" | "cached" | "failed" | "unavailable"; town: string; province: string; found: number; lastSearchedAt: string | null; error?: string | null };
 const STATUSES: Status[] = ["CLOSING_SOON", "OPEN", "ONGOING", "UPCOMING", "RENEWAL", "UNVERIFIED", "UNKNOWN", "CLOSED"];
-const SCOPES = [["", "Anywhere"], ["nearby", "My town"], ["province", "My province"], ["region", "My region"], ["national", "Nationwide only"]];
+const SCOPES = [["", "My area + nationwide"], ["nearby", "My town"], ["province", "My province"], ["region", "My region"], ["national", "Nationwide only"]];
 const SORTS = [["relevance", "Best match"], ["deadline", "Deadline soonest"], ["newest", "Newest"], ["match", "My eligibility"], ["title", "A–Z"]];
 
 export default function DiscoverPage() {
@@ -70,7 +70,7 @@ function Discover() {
         {STATUSES.map((s) => <Check key={s} on={sp.getAll("status").includes(s)} onChange={() => multi("status", s)}>{STATUS[s].label}</Check>)}
       </Facet>
       {user && <Facet title="Near you">
-        <div className="flex flex-wrap gap-1.5">{SCOPES.map(([v, l]) => <Chip key={v} on={(sp.get("scope") ?? "") === v} onClick={() => update({ scope: v || null })}>{l}</Chip>)}</div>
+        <div className="flex flex-wrap gap-1.5">{SCOPES.map(([v, l]) => <Chip key={v} on={(sp.get("scope") ?? "") === v} onClick={() => update({ scope: v || null })}>{!v && (sp.get("q") || sp.get("region") || sp.get("province")) ? "All places searched" : l}</Chip>)}</div>
       </Facet>}
       <Facet title="Education level">
         <div className="flex flex-wrap gap-1.5">{Object.entries(LEVEL).map(([k, l]) => <Chip key={k} on={sp.get("level") === k} onClick={() => update({ level: sp.get("level") === k ? null : k })}>{l}</Chip>)}</div>
@@ -205,7 +205,7 @@ function CommandBar({ regions, towns, signedIn, update }: { regions: Region[]; t
   return (
     <form role="search" onSubmit={submit}>
       <div className="flex flex-col overflow-hidden rounded-xl border border-line-2 bg-surface shadow-[var(--shadow-card)] focus-within:border-brand-700 focus-within:ring-4 focus-within:ring-brand-50 md:h-[52px] md:flex-row md:items-stretch">
-        <label className="flex h-[52px] flex-1 items-center gap-2.5 px-4 md:h-auto">
+        <label className="flex h-[52px] shrink-0 items-center md:flex-1 gap-2.5 px-4 md:h-auto">
           <Search className="size-[18px] shrink-0 text-muted" aria-hidden /><span className="sr-only">Keyword</span>
           <input id="cmd-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Course, provider, or grant…" className={`${field} flex-1`} />
           <kbd className="hidden rounded border border-line px-1.5 font-mono text-[11px] text-muted lg:block">/</kbd>
@@ -213,12 +213,12 @@ function CommandBar({ regions, towns, signedIn, update }: { regions: Region[]; t
         <div className="grid grid-cols-3 border-t border-line md:flex md:border-t-0 md:border-l">
           <label className="flex h-12 items-center border-r border-line px-3 md:h-auto md:w-40"><span className="sr-only">Region</span>
             <select value={region} onChange={(e) => { setRegion(e.target.value); setProvince(""); setTown(""); }} className={`${field} w-full`}>
-              <option value="">All regions</option>{regions.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
+              <option value="">Region</option>{regions.map((r) => <option key={r.code} value={r.code}>{r.name}</option>)}
             </select>
           </label>
           <label className="flex h-12 items-center border-r border-line px-3 md:h-auto md:w-40"><span className="sr-only">Province</span>
             <select value={province} onChange={(e) => { setProvince(e.target.value); setTown(""); }} className={`${field} w-full`}>
-              <option value="">Any province</option>{provinces.map((p) => <option key={p}>{p}</option>)}
+              <option value="">Province</option>{provinces.map((p) => <option key={p}>{p}</option>)}
             </select>
           </label>
           <label className="flex h-12 items-center gap-2 px-3 md:h-auto md:w-44"><MapPin className="size-4 shrink-0 text-muted" aria-hidden /><span className="sr-only">City or municipality</span>
@@ -283,14 +283,24 @@ function PlaceNote({ regions, signedIn }: { regions: Region[]; signedIn: boolean
   const sp = useSearchParams();
   const { data: me } = useApi<Profile>(signedIn ? "/me/profile" : null);
   const region = sp.get("region"), prov = sp.get("province"), mun = sp.get("municipality");
-  if (sp.get("q") || !(region || prov || mun)) return null;
+  if (sp.get("q")) return null;
+  const home = me && (me.municipality && me.province ? `${me.municipality}, ${me.province}` : me.province);
+  if (!(region || prov || mun)) {
+    if (!me || sp.get("scope")) return null;
+    return (
+      <div role="note" className="mt-3 flex items-start gap-2.5 rounded-xl border border-line bg-wash px-4 py-3 text-[13.5px] leading-relaxed text-ink-2">
+        <MapPin className="mt-0.5 size-4 shrink-0 text-brand-700" aria-hidden />
+        {home ? <span>Showing programs open to residents of <strong className="font-semibold text-ink">{home}</strong>, then nationwide ones. To see programs from other places, search a name or pick a place above.</span>
+          : <span>You haven&rsquo;t set where you live, so programs from every place are listed. <Link href="/settings" className="font-semibold text-brand-700 hover:underline">Add your province and town</Link> to see only the ones open to you.</span>}
+      </div>
+    );
+  }
   const regionName = regions.find((r) => r.code === region)?.name ?? region;
   const place = mun ? `${mun}, ${prov}` : prov ?? regionName ?? "";
   const shows = mun ? <>programs found for {mun} and programs limited to {prov}. Nationwide programs are hidden while a town is set; remove the town to see them.</>
     : prov ? <>nationwide programs, programs limited to {prov} or its region, and the provincial government&rsquo;s own programs found by its search.</>
     : <>nationwide programs plus programs limited to {regionName} or one of its provinces.</>;
   const same = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
-  const home = me && (me.municipality && me.province ? `${me.municipality}, ${me.province}` : me.province);
   const away = !!me && !!home && (mun ? !(same(mun, me.municipality) && same(prov, me.province)) : prov ? !same(prov, me.province) : false);
   return (
     <div role="note" className="mt-3 rounded-xl border border-line bg-wash px-4 py-3 text-[13.5px] leading-relaxed text-ink-2">

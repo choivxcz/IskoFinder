@@ -249,6 +249,8 @@ def upsert_scholarship(db: Session, ex: Extracted, pm: dict, ann: DiscoveredAnno
                 cur.opens_on = opens
             for f in ("description", "application_url", "application_instructions", "application_method", "slots",
                       "duration", "renewal_conditions", "scope", "is_fully_funded", "has_application_fee"):
+                if f == "application_url" and is_verified(s) and not is_official(ex.application_url, s.provider):
+                    continue  # staff approved the record without this link, so their approval must not cover it
                 if getattr(s, f) is None and getattr(ex, f, None) is not None:
                     setattr(s, f, getattr(ex, f))
                     if f in pm:
@@ -435,6 +437,25 @@ def read_official_home(db: Session, s: Scholarship, source: Source | None, job: 
         return
     ingest(db, item, source, job, attach_to=s)
     db.commit()
+
+
+# Providers' own sites outside .gov.ph/.edu.ph. Add one only after checking that the provider really runs it.
+PROVIDER_SITES = {"sm-foundation.org", "megaworldfoundation.com", "ayalafoundation.org", "mbfoundation.org.ph", "landbank.com",
+                  "science-scholarships.ph", "securitybank.com"}
+
+
+def is_official(url: str | None, provider: Provider | None = None) -> bool:
+    """A government or school site, or a site we know the provider runs. Names like "chedscholarship.com" don't count."""
+    if not (url or "").lower().startswith(("http://", "https://")):
+        return False
+    host = _domain(url)
+    own = {_domain(provider.website)} - {""} if provider and provider.is_official else set()
+    return bool(_OFFICIAL_HOST.search(host)) or any(host == d or host.endswith("." + d) for d in PROVIDER_SITES | own)
+
+
+def confirmed_apply_url(s: Scholarship) -> str | None:
+    """The only link shown to students as the place to apply: an official site, or one on a record staff approved."""
+    return s.application_url if is_verified(s) or is_official(s.application_url, s.provider) else None
 
 
 MAX_CHECKS_PER_SCAN = 3  # each check spends one web search

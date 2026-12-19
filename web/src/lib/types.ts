@@ -19,7 +19,7 @@ export interface Card {
 
 export interface Detail extends Card {
   scope: string | null; duration: string | null; renewalConditions: string | null; applicationMethod: string | null;
-  applicationInstructions: string | null; applicationUrl: string | null; announcementUrl: string | null;
+  applicationInstructions: string | null; applicationUrl: string | null; applicationUrlUnconfirmed?: boolean; announcementUrl: string | null;
   announcementPublishedAt: string | null; lastVerifiedAt: string | null; updatedAt: string; hasApplicationFee: boolean | null;
   isRenewalOnly: boolean; conflicts: string[];
   otherSources?: { url: string; host: string; social: boolean; postedAt: string | null }[];

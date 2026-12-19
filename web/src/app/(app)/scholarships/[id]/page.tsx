@@ -231,6 +231,7 @@ export default function ScholarshipPage() {
                   </li>))}</ol>
               : <p className="mt-5 max-w-[68ch] text-[15px] leading-relaxed whitespace-pre-line text-ink-2">{s.applicationInstructions}</p>)}
             {s.applicationUrl && <a href={s.applicationUrl} target="_blank" rel="noopener noreferrer nofollow" className="mt-5 inline-flex items-center gap-1.5 text-[14.5px] font-semibold text-brand-700 hover:underline">Go to the application page<ExternalLink className="size-3.5" /></a>}
+            {s.applicationUrlUnconfirmed && <p className="mt-5 max-w-[68ch] text-[14px] text-ink-2">The post gives an application link, but we haven&rsquo;t confirmed it belongs to the provider, so we don&rsquo;t link to it. Ask {s.provider ?? "the provider"} for the right one.</p>}
           </Section>
 
           <Section id="dates" title="Dates">
