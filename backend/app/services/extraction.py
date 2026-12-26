@@ -108,8 +108,9 @@ Rules:
   results, orientation or helpdesk still shows the program exists (common for provincial and city programs such as
   "Iskolar ng Laguna"). Then set program_ongoing true, and accepting_now_explicit true only if the text says
   applications are open. Use the program's own name as the title, not the post's headline.
-- is_scholarship is false when no specific program is named, for winners of a one-time award or contest, and for
-  generic ads."""
+- is_scholarship is false when no specific program is named, for winners of a one-time award or contest, for
+  generic ads, for a list or guide covering many programs (e.g. "Top scholarships in the Philippines 2026"), and
+  for a program run outside the Philippines that Filipino students in the Philippines cannot apply to."""
 
 
 def _today() -> date:

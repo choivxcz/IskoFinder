@@ -41,6 +41,7 @@ export function fmtDate(iso: string | null, opts: Intl.DateTimeFormatOptions = {
 export function deadlineText(closesOn: string | null, status: Status): string {
   if (!closesOn) return status === "OPEN" ? "No deadline stated" : "Deadline not disclosed";
   const n = daysUntil(closesOn)!;
+  if (n < 0 && status === "ONGOING") return `Last round closed ${fmtDate(closesOn, { month: "short", day: "numeric", year: "numeric" })}`;
   if (n < 0) return `Closed ${fmtDate(closesOn, { month: "short", day: "numeric", year: "numeric" })}`;
   if (n === 0) return "Closes today";
   if (n === 1) return "1 day left";
